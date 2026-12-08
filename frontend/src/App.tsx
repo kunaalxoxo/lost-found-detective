@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { motion, MotionConfig } from "motion/react";
+import type { Auth, User } from "firebase/auth";
 import {
   Bell,
+  LogOut,
   Menu,
   PackageSearch,
   Plus,
@@ -27,6 +29,12 @@ import { ReportForm } from "./components/ReportForm";
 import { VerificationModal } from "./components/VerificationModal";
 import { MultiStepLoader } from "./components/ui/MultiStepLoader";
 import { SearchBar } from "./components/ui/SearchBar";
+import {
+  initFirebaseAuth,
+  signInWithGoogle,
+  signOutGoogle,
+  subscribeAuthState,
+} from "./utils/firebaseAuth";
 
 interface SubmittedReport {
   label: string;
@@ -85,6 +93,9 @@ export default function App() {
   } | null>(null);
   const [finderModalMatch, setFinderModalMatch] = useState<MatchPublic | null>(null);
   const [lastPin, setLastPin] = useState<string | null>(null);
+  const [firebaseAuth, setFirebaseAuth] = useState<Auth | null>(null);
+  const [googleAuthEnabled, setGoogleAuthEnabled] = useState(false);
+  const [googleUser, setGoogleUser] = useState<User | null>(null);
 
   const selectedCustom = activePersonaKey.startsWith("custom:")
     ? submittedReports.find((r) => `custom:${r.itemId}` === activePersonaKey) ?? null
@@ -146,6 +157,18 @@ export default function App() {
         // handled cleanly
       });
     void refreshCoreData();
+
+    let unsubscribe: (() => void) | undefined;
+    void initFirebaseAuth().then(({ enabled, auth }) => {
+      setGoogleAuthEnabled(enabled);
+      setFirebaseAuth(auth);
+      if (auth) {
+        unsubscribe = subscribeAuthState(auth, (user) => setGoogleUser(user));
+      }
+    });
+    return () => {
+      unsubscribe?.();
+    };
   }, [refreshCoreData]);
 
   useEffect(() => {
@@ -395,29 +418,103 @@ export default function App() {
 
             <SearchBar value={searchQuery} onChange={setSearchQuery} />
 
-            <div className="status-pills" role="group" aria-label="Filter by status">
-              {STATUS_FILTERS.map((sf) => {
-                const isSelected = statusFilter === sf.value;
-                return (
-                  <span key={sf.value || "all"} className="status-pill-wrap">
-                    {isSelected && (
-                      <motion.span
-                        layoutId="status-active-pill"
-                        className="status-pill-bg"
-                        transition={{ type: "spring", stiffness: 420, damping: 32 }}
+            <div className="topbar-right">
+              <div className="status-pills" role="group" aria-label="Filter by status">
+                {STATUS_FILTERS.map((sf) => {
+                  const isSelected = statusFilter === sf.value;
+                  return (
+                    <span key={sf.value || "all"} className="status-pill-wrap">
+                      {isSelected && (
+                        <motion.span
+                          layoutId="status-active-pill"
+                          className="status-pill-bg"
+                          transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                        />
+                      )}
+                      <button
+                        type="button"
+                        className="pill-btn"
+                        aria-pressed={isSelected}
+                        onClick={() => setStatusFilter(sf.value)}
+                      >
+                        {sf.label}
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+
+              {googleUser ? (
+                <div className="row-wrap" style={{ gap: "6px" }}>
+                  <span className="auth-user-pill">
+                    {googleUser.photoURL && (
+                      <img
+                        src={googleUser.photoURL}
+                        alt=""
+                        className="auth-avatar"
+                        referrerPolicy="no-referrer"
                       />
                     )}
-                    <button
-                      type="button"
-                      className="pill-btn"
-                      aria-pressed={isSelected}
-                      onClick={() => setStatusFilter(sf.value)}
-                    >
-                      {sf.label}
-                    </button>
+                    <span>{googleUser.displayName ?? googleUser.email ?? "Signed in"}</span>
                   </span>
-                );
-              })}
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    style={{ padding: "6px 10px" }}
+                    onClick={() => {
+                      if (firebaseAuth) void signOutGoogle(firebaseAuth);
+                    }}
+                    aria-label="Sign out of Google"
+                  >
+                    <LogOut size={14} strokeWidth={1.5} aria-hidden="true" />
+                    Sign out
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-outline auth-btn"
+                  aria-disabled={!googleAuthEnabled}
+                  title={
+                    googleAuthEnabled
+                      ? "Sign in with your Google account"
+                      : "Google Sign-In unavailable: configure VITE_FIREBASE_* env vars"
+                  }
+                  onClick={() => {
+                    if (!googleAuthEnabled || !firebaseAuth) {
+                      setStatusBanner(
+                        "Google Sign-In is not configured yet (set VITE_FIREBASE_* env vars).",
+                      );
+                      return;
+                    }
+                    void signInWithGoogle(firebaseAuth).catch((err) => {
+                      setStatusBanner(
+                        err instanceof Error ? err.message : "Google Sign-In failed.",
+                      );
+                    });
+                  }}
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      fill="#4285F4"
+                      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.91 6.72-4.91Z"
+                    />
+                  </svg>
+                  Continue with Google
+                </button>
+              )}
             </div>
           </header>
 
@@ -497,6 +594,7 @@ export default function App() {
         <ReportForm
           initialType={reportModalType}
           safeZones={safeZones}
+          contactEmail={googleUser?.email ?? null}
           onClose={() => setReportModalType(null)}
           onSubmittingChange={setIsSubmittingReport}
           onCreated={handleCreated}

@@ -1,6 +1,8 @@
-"""Health, safe-zone registry, and demo persona endpoints."""
+"""Health, public client config, safe-zone registry, and demo persona endpoints."""
 
 from __future__ import annotations
+
+import os
 
 from fastapi import APIRouter, Request
 
@@ -21,6 +23,26 @@ async def health_check(request: Request) -> dict[str, str]:
         "service": "lost-found-detective",
         "ai_mode": ai_mode,
         "storage_backend": settings.effective_storage_backend,
+    }
+
+
+@router.get("/public-config")
+async def get_public_config() -> dict[str, object]:
+    """Return public Firebase Web SDK configuration loaded from runtime env vars."""
+    api_key = os.environ.get("VITE_FIREBASE_API_KEY", "").strip()
+    auth_domain = os.environ.get("VITE_FIREBASE_AUTH_DOMAIN", "").strip()
+    project_id = os.environ.get("VITE_FIREBASE_PROJECT_ID", "").strip()
+    app_id = os.environ.get("VITE_FIREBASE_APP_ID", "").strip()
+
+    google_auth_enabled = all(bool(v) for v in (api_key, auth_domain, project_id, app_id))
+    return {
+        "firebase": {
+            "apiKey": api_key,
+            "authDomain": auth_domain,
+            "projectId": project_id,
+            "appId": app_id,
+        },
+        "googleAuthEnabled": google_auth_enabled,
     }
 
 

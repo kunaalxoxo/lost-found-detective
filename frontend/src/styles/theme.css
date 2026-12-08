@@ -1095,3 +1095,40 @@ textarea {
     transform: rotate(360deg);
   }
 }
+
+/* Google Auth Controls */
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.auth-btn {
+  white-space: nowrap;
+  position: relative;
+}
+
+.auth-btn[aria-disabled="true"] {
+  opacity: 0.65;
+}
+
+.auth-user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.auth-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  object-fit: cover;
+}

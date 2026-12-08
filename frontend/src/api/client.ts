@@ -111,6 +111,16 @@ export interface DemoPersona {
   reporter_token: string;
 }
 
+export interface PublicConfigResponse {
+  firebase: {
+    apiKey: string;
+    authDomain: string;
+    projectId: string;
+    appId: string;
+  };
+  googleAuthEnabled: boolean;
+}
+
 async function requestJson<T>(url: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(url, options);
   if (!res.ok) {
@@ -127,6 +137,7 @@ async function requestJson<T>(url: string, options: RequestInit = {}): Promise<T
 }
 
 export const api = {
+  getPublicConfig: () => requestJson<PublicConfigResponse>("/api/public-config"),
   getSafeZones: () => requestJson<SafeZone[]>("/api/safe-zones"),
   getDemoPersonas: () => requestJson<Record<string, DemoPersona>>("/api/demo/personas"),
   listItems: (params?: {

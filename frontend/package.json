@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "firebase": "^13.4.0",
     "lucide-react": "^1.89.0",
     "motion": "^15.0.1",
     "react": "^18.3.1",

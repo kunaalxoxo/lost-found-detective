@@ -13,6 +13,7 @@ interface CustomQuestionDraft {
 interface ReportFormProps {
   initialType: "lost" | "found";
   safeZones: SafeZone[];
+  contactEmail?: string | null;
   onClose: () => void;
   onSubmittingChange: (active: boolean) => void;
   onCreated: (res: ItemCreateResponse) => void;
@@ -21,6 +22,7 @@ interface ReportFormProps {
 export const ReportForm: React.FC<ReportFormProps> = ({
   initialType,
   safeZones,
+  contactEmail,
   onClose,
   onSubmittingChange,
   onCreated,
@@ -95,6 +97,7 @@ export const ReportForm: React.FC<ReportFormProps> = ({
         event_timestamp: new Date(timestamp).toISOString(),
         image_b64: imageData?.dataUrl ?? null,
         image_mime_type: imageData?.mimeType ?? null,
+        contact_channel: contactEmail ?? null,
         custom_questions: validCustom,
       });
       onCreated(res);

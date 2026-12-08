@@ -6,6 +6,7 @@ import base64
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from backend.config import Settings
@@ -21,6 +22,27 @@ def test_health_and_security_headers(client: TestClient) -> None:
     assert body["storage_backend"] == "memory"
     assert resp.headers["X-Content-Type-Options"] == "nosniff"
     assert resp.headers["X-Frame-Options"] == "DENY"
+
+
+def test_public_config_reads_runtime_firebase_env(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Default test env has no VITE_FIREBASE_* set -> googleAuthEnabled is False
+    resp_off = client.get("/api/public-config")
+    assert resp_off.status_code == 200
+    assert resp_off.json()["googleAuthEnabled"] is False
+
+    # Runtime env vars enable googleAuthEnabled immediately without rebuild
+    monkeypatch.setenv("VITE_FIREBASE_API_KEY", "AIzaPublicWebKey123")
+    monkeypatch.setenv("VITE_FIREBASE_AUTH_DOMAIN", "unlost.firebaseapp.com")
+    monkeypatch.setenv("VITE_FIREBASE_PROJECT_ID", "unlost-proj")
+    monkeypatch.setenv("VITE_FIREBASE_APP_ID", "1:123:web:abc")
+
+    resp_on = client.get("/api/public-config")
+    assert resp_on.status_code == 200
+    data = resp_on.json()
+    assert data["googleAuthEnabled"] is True
+    assert data["firebase"]["projectId"] == "unlost-proj"
 
 
 def test_spa_serving_and_api_404_isolation(tmp_path: Path) -> None:
