@@ -123,25 +123,79 @@ body {
   font-weight: 500;
 }
 
-/* Top Studio Header */
+/* Top Studio Header with Scroll-Shrink + Spinning Black & Red Border */
 .studio-header {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: rgba(234, 234, 230, 0.94);
-  backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--border-subtle);
+  padding: 0;
+  transition: padding 220ms ease;
+}
+
+.studio-header.is-scrolled {
+  padding: 10px 20px 0;
+}
+
+.header-shell {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  margin: 0 auto;
+  padding: 1.5px;
+  background: #111111;
+  transition: max-width 220ms ease;
+}
+
+.studio-header.is-scrolled .header-shell {
+  max-width: 1120px;
+}
+
+.header-shell::before {
+  content: "";
+  position: absolute;
+  width: 200vmax;
+  height: 200vmax;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(0deg);
+  background: conic-gradient(
+    #111111 0deg 255deg,
+    var(--accent-red) 285deg 335deg,
+    #111111 360deg
+  );
+  animation: nav-border-spin 5s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes nav-border-spin {
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header-shell::before {
+    animation: none;
+  }
 }
 
 .header-inner {
-  max-width: 1320px;
+  position: relative;
+  z-index: 1;
+  background: var(--bg-surface);
+  width: 100%;
   margin: 0 auto;
-  padding: 12px 24px;
+  padding: 13px 24px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  transition: padding 220ms ease;
+}
+
+.studio-header.is-scrolled .header-inner {
+  padding: 8px 18px;
 }
 
 .brand-link {
