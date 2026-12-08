@@ -1,0 +1,16 @@
+# Ignore git, local envs, caches, tests, and node_modules
+.git
+.env
+.env.*
+!.env.example
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+frontend/node_modules
+frontend/dist
+tests
+service-account*.json
+*-firebase-adminsdk-*.json
+firebase-sa.json

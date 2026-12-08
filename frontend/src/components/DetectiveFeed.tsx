@@ -1,0 +1,392 @@
+import React, { useState } from "react";
+import {
+  ArrowLeftRight,
+  Clock,
+  EyeOff,
+  MapPin,
+  MessageSquare,
+  Package,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
+import { api, ItemPublic, MatchPublic, SightingComment } from "../api/client";
+
+interface DetectiveFeedProps {
+  activeTab: "found" | "lost" | "matches";
+  items: ItemPublic[];
+  allItems: ItemPublic[];
+  matches: MatchPublic[];
+  activeToken: string | null;
+  activeItemId: string | null;
+  onClaimFoundItem: (item: ItemPublic) => void;
+  onStartVerification: (match: MatchPublic, mode?: "quiz" | "claim_pin") => void;
+  onOpenFinderModal: (match: MatchPublic) => void;
+}
+
+function formatRelativeTime(iso: string): string {
+  const diffMs = Date.now() - new Date(iso).getTime();
+  const mins = Math.max(1, Math.round(diffMs / 60000));
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.round(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  return `${Math.round(hrs / 24)}d ago`;
+}
+
+export const DetectiveFeed: React.FC<DetectiveFeedProps> = ({
+  activeTab,
+  items,
+  allItems,
+  matches,
+  activeToken,
+  activeItemId,
+  onClaimFoundItem,
+  onStartVerification,
+  onOpenFinderModal,
+}) => {
+  const [openCommentsFor, setOpenCommentsFor] = useState<string | null>(null);
+  const [commentsByItem, setCommentsByItem] = useState<Record<string, SightingComment[]>>({});
+  const [aliasInput, setAliasInput] = useState("");
+  const [commentInput, setCommentInput] = useState("");
+  const [commentError, setCommentError] = useState<string | null>(null);
+
+  const itemById = new Map(allItems.map((i) => [i.id, i]));
+
+  async function toggleComments(itemId: string) {
+    if (openCommentsFor === itemId) {
+      setOpenCommentsFor(null);
+      return;
+    }
+    setOpenCommentsFor(itemId);
+    setCommentError(null);
+    try {
+      const list = await api.listComments(itemId);
+      setCommentsByItem((prev) => ({ ...prev, [itemId]: list }));
+    } catch {
+      setCommentError("Could not load sighting comments.");
+    }
+  }
+
+  async function handleAddComment(e: React.FormEvent, itemId: string) {
+    e.preventDefault();
+    setCommentError(null);
+    try {
+      const created = await api.addComment(
+        itemId,
+        aliasInput.trim() || "Campus Member",
+        commentInput.trim(),
+      );
+      setCommentsByItem((prev) => ({
+        ...prev,
+        [itemId]: [...(prev[itemId] ?? []), created],
+      }));
+      setCommentInput("");
+    } catch (err) {
+      setCommentError(err instanceof Error ? err.message : "Failed to post sighting.");
+    }
+  }
+
+  if (activeTab === "matches") {
+    return (
+      <section className="match-list" aria-label="AI Detective Matches">
+        {matches.length === 0 ? (
+          <div className="match-card" style={{ textAlign: "center", padding: "36px 16px" }}>
+            <div style={{ color: "var(--text-secondary)", marginBottom: "6px" }}>
+              <Sparkles size={22} strokeWidth={1.5} aria-hidden="true" />
+            </div>
+            <p style={{ margin: 0, color: "var(--text-secondary)" }}>
+              No candidate matches yet. Submit a Lost or Found report to run DetectiveMatcherAgent.
+            </p>
+          </div>
+        ) : (
+          matches.map((match) => {
+            const lostItem = itemById.get(match.lost_item_id);
+            const foundItem = itemById.get(match.found_item_id);
+            const isOwner = Boolean(activeToken && activeItemId === match.lost_item_id);
+            const isFinder = Boolean(activeToken && activeItemId === match.found_item_id);
+
+            const vectorPct = Math.round(match.score_breakdown.vector * 100);
+            const geoPct = Math.round(match.score_breakdown.geo * 100);
+            const timePct = Math.round(match.score_breakdown.time * 100);
+
+            return (
+              <article key={match.id} className="match-card">
+                <div className="row-between">
+                  <div className="row-wrap">
+                    <span className={`badge badge-${match.status}`}>{match.status}</span>
+                    <span className="badge badge-matched mono">
+                      {Math.round(match.hybrid_score * 100)}% confidence
+                    </span>
+                  </div>
+                  <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
+                    {formatRelativeTime(match.created_at)}
+                  </span>
+                </div>
+
+                <div className="match-pair">
+                  <div className="match-side">
+                    <div style={{ fontSize: "11px", fontWeight: 600, color: "var(--accent-amber)" }}>
+                      LOST REPORT
+                    </div>
+                    <div style={{ fontWeight: 600, fontSize: "14px" }}>
+                      {lostItem?.title ?? "Lost Item"}
+                    </div>
+                    <div style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
+                      {lostItem?.location.label ?? "Campus"}
+                    </div>
+                  </div>
+
+                  <div style={{ color: "var(--text-secondary)", textAlign: "center" }}>
+                    <ArrowLeftRight size={16} strokeWidth={1.5} aria-hidden="true" />
+                  </div>
+
+                  <div className="match-side">
+                    <div style={{ fontSize: "11px", fontWeight: 600, color: "var(--accent-teal)" }}>
+                      FOUND REPORT
+                    </div>
+                    <div style={{ fontWeight: 600, fontSize: "14px" }}>
+                      {foundItem?.title ?? "Found Item"}
+                    </div>
+                    <div style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
+                      {foundItem?.location.label ?? "Campus"}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="signal-bars">
+                  <div>
+                    <div className="row-between" style={{ fontSize: "12px" }}>
+                      <span>Vector</span>
+                      <span className="mono">{vectorPct}%</span>
+                    </div>
+                    <div className="signal-bar-track">
+                      <div className="signal-bar-fill" style={{ width: `${vectorPct}%` }} />
+                    </div>
+                  </div>
+                  <div>
+                    <div className="row-between" style={{ fontSize: "12px" }}>
+                      <span>Location</span>
+                      <span className="mono">{geoPct}%</span>
+                    </div>
+                    <div className="signal-bar-track">
+                      <div className="signal-bar-fill" style={{ width: `${geoPct}%` }} />
+                    </div>
+                  </div>
+                  <div>
+                    <div className="row-between" style={{ fontSize: "12px" }}>
+                      <span>Time</span>
+                      <span className="mono">{timePct}%</span>
+                    </div>
+                    <div className="signal-bar-track">
+                      <div className="signal-bar-fill" style={{ width: `${timePct}%` }} />
+                    </div>
+                  </div>
+                </div>
+
+                <details className="reasoning-details">
+                  <summary>Detective Reasoning</summary>
+                  <p style={{ margin: "6px 0 0" }}>{match.reasoning_trace}</p>
+                </details>
+
+                <div className="row-wrap">
+                  {(match.status === "candidate" || match.status === "verifying") && isOwner && (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => onStartVerification(match, "quiz")}
+                    >
+                      <ShieldCheck size={15} strokeWidth={1.5} aria-hidden="true" />
+                      Verify Ownership
+                    </button>
+                  )}
+                  {match.status === "verifying" && isFinder && (
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      onClick={() => onOpenFinderModal(match)}
+                    >
+                      Review Appeal
+                    </button>
+                  )}
+                  {match.status === "verified" && isOwner && (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => onStartVerification(match, "claim_pin")}
+                    >
+                      View Recovery PIN &amp; Map
+                    </button>
+                  )}
+                  {match.status === "verified" && isFinder && (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => onOpenFinderModal(match)}
+                    >
+                      Confirm Handoff PIN
+                    </button>
+                  )}
+                  {(match.status === "candidate" || match.status === "verifying") &&
+                    !isOwner &&
+                    !isFinder && (
+                      <span style={{ fontSize: "12.5px", color: "var(--text-secondary)" }}>
+                        Switch to Owner or Finder in the sidebar to act on this match.
+                      </span>
+                    )}
+                </div>
+              </article>
+            );
+          })
+        )}
+      </section>
+    );
+  }
+
+  return (
+    <section
+      className="feed-grid"
+      aria-label={activeTab === "found" ? "Found Feed" : "Lost Feed"}
+    >
+      {items.length === 0 ? (
+        <div
+          className="match-card"
+          style={{ gridColumn: "1 / -1", textAlign: "center", padding: "36px 16px" }}
+        >
+          <p style={{ margin: 0, color: "var(--text-secondary)" }}>
+            No {activeTab} reports match the active search or filters.
+          </p>
+        </div>
+      ) : (
+        items.map((item) => (
+          <article key={item.id} className="item-card">
+            <div className="media-box">
+              {item.image_thumbnail_b64 ? (
+                <img
+                  src={item.image_thumbnail_b64}
+                  alt={
+                    item.type === "found"
+                      ? `Privacy-blurred preview of found item: ${item.title}`
+                      : `Photo of lost item: ${item.title}`
+                  }
+                />
+              ) : (
+                <Package size={28} strokeWidth={1.5} color="#71717a" aria-hidden="true" />
+              )}
+
+              {item.relevance_score !== undefined && item.relevance_score !== null && (
+                <span className="relevance-pill">
+                  {Math.round(item.relevance_score * 100)}% match
+                </span>
+              )}
+
+              {item.type === "found" && item.image_thumbnail_b64 && (
+                <span className="privacy-pill">
+                  <EyeOff size={12} strokeWidth={1.5} aria-hidden="true" />
+                  Privacy Blur
+                </span>
+              )}
+            </div>
+
+            <div className="card-body">
+              <div className="meta-row">
+                <span className={`badge badge-${item.status}`}>{item.status}</span>
+                <span className="row-wrap" style={{ gap: "4px" }}>
+                  <Clock size={12} strokeWidth={1.5} aria-hidden="true" />
+                  {formatRelativeTime(item.event_timestamp)}
+                </span>
+              </div>
+
+              <h3 className="card-title">{item.title}</h3>
+              <p className="card-desc">{item.public_description}</p>
+
+              <div className="meta-row" style={{ marginTop: "2px" }}>
+                <span className="meta-loc" title={item.location.label}>
+                  <MapPin size={12} strokeWidth={1.5} aria-hidden="true" />
+                  {item.location.label}
+                </span>
+              </div>
+
+              <div className="tag-row">
+                <span className="tag">{item.category}</span>
+                {item.public_traits.color !== "unknown" && (
+                  <span className="tag">{item.public_traits.color}</span>
+                )}
+              </div>
+            </div>
+
+            <div className="card-footer">
+              {item.type === "found" && item.status !== "recovered" && (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ width: "100%" }}
+                  onClick={() => onClaimFoundItem(item)}
+                >
+                  <ShieldCheck size={15} strokeWidth={1.5} aria-hidden="true" />
+                  Claim &amp; Verify
+                </button>
+              )}
+
+              {item.type === "lost" && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    style={{ width: "100%" }}
+                    onClick={() => void toggleComments(item.id)}
+                  >
+                    <MessageSquare size={15} strokeWidth={1.5} aria-hidden="true" />
+                    {openCommentsFor === item.id ? "Hide Sighting Tips" : "Sighting Tips"}
+                  </button>
+
+                  {openCommentsFor === item.id && (
+                    <div className="comment-drawer">
+                      {(commentsByItem[item.id] ?? []).length === 0 ? (
+                        <p style={{ margin: 0, fontSize: "12px", color: "var(--text-secondary)" }}>
+                          No sighting tips yet.
+                        </p>
+                      ) : (
+                        (commentsByItem[item.id] ?? []).map((c) => (
+                          <div key={c.id} style={{ fontSize: "12.5px" }}>
+                            <strong>{c.author_alias}:</strong> {c.message}
+                          </div>
+                        ))
+                      )}
+                      {commentError && (
+                        <div className="alert alert-error" role="alert">
+                          {commentError}
+                        </div>
+                      )}
+                      <form className="stack-sm" onSubmit={(e) => void handleAddComment(e, item.id)}>
+                        <input
+                          type="text"
+                          aria-label="Your alias"
+                          placeholder="Alias (optional)"
+                          value={aliasInput}
+                          onChange={(e) => setAliasInput(e.target.value)}
+                        />
+                        <div className="row-wrap" style={{ flexWrap: "nowrap" }}>
+                          <input
+                            type="text"
+                            required
+                            minLength={3}
+                            aria-label="Sighting tip"
+                            placeholder="Spotted near..."
+                            value={commentInput}
+                            onChange={(e) => setCommentInput(e.target.value)}
+                          />
+                          <button type="submit" className="btn btn-primary">
+                            Post
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </article>
+        ))
+      )}
+    </section>
+  );
+};
