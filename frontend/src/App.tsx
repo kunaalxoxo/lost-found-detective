@@ -19,6 +19,7 @@ import { ReportForm } from "./components/ReportForm";
 import { VerificationModal } from "./components/VerificationModal";
 import { MultiStepLoader } from "./components/ui/MultiStepLoader";
 import { SearchBar } from "./components/ui/SearchBar";
+import CircularText from "./components/ui/CircularText";
 import {
   initFirebaseAuth,
   signInWithGoogle,
@@ -416,28 +417,31 @@ export default function App() {
             </h1>
           </div>
 
-          <div className="hero-sub-row">
-            <p className="hero-caption">
-              Multimodal vision intake, spatial-time detective matching, private 3-question
-              ownership proof, and verified 6-digit PIN campus handoffs.
-            </p>
-            <div className="row-wrap">
+          <div className="hero-bottom-stamp">
+            <CircularText
+              text="SCOUT ✦ AI LOST & FOUND ✦ SCROLL DOWN ✦ "
+              onHover="speedUp"
+              direction="clockwise"
+              spinDuration={18}
+              size={136}
+              fontSize={10.5}
+              fontWeight={700}
+              color="#111111"
+              ring
+              ringColor="#b92b1c"
+              draggable
+              hoverTilt={16}
+              className="mono"
+            >
               <button
                 type="button"
-                className="btn btn-primary"
-                onClick={() => setReportModalType("found")}
-              >
-                Report Found Item
-              </button>
-              <button
-                type="button"
-                className="btn btn-outline"
+                className="hero-stamp-btn"
+                aria-label="Scroll to live feed"
                 onClick={() => workspaceRef.current?.scrollIntoView({ behavior: "smooth" })}
               >
-                Browse Live Feed
-                <ArrowDown size={13} strokeWidth={1.75} aria-hidden="true" />
+                <ArrowDown size={18} strokeWidth={1.75} aria-hidden="true" />
               </button>
-            </div>
+            </CircularText>
           </div>
         </div>
       </section>

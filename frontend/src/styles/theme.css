@@ -323,21 +323,30 @@ body {
   transform: translateY(-6px);
 }
 
-.hero-sub-row {
-  margin-top: 12px;
+.hero-bottom-stamp {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
+  justify-content: center;
+  padding-top: 8px;
 }
 
-.hero-caption {
-  margin: 0;
-  max-width: 520px;
-  font-size: 14.5px;
-  line-height: 1.55;
-  color: var(--text-secondary);
+.hero-stamp-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid #111111;
+  background: var(--bg-surface);
+  color: var(--accent-red);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 180ms ease, color 180ms ease, border-color 180ms ease;
+}
+
+.hero-stamp-btn:hover {
+  background: #111111;
+  color: var(--text-on-dark);
+  border-color: #111111;
 }
 
 /* Dark Editorial Strip (Contrast Band) */
