@@ -226,17 +226,21 @@ body {
 .hero-band {
   max-width: 1320px;
   margin: 0 auto;
-  padding: 40px 24px 32px;
+  min-height: clamp(440px, 68vh, 660px);
+  padding: clamp(56px, 8vw, 108px) 24px clamp(44px, 6vw, 76px);
   border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 28px;
 }
 
 .hero-top-meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 20px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--text-secondary);
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -247,16 +251,17 @@ body {
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 8px;
+  gap: 12px;
+  padding: 12px 0;
 }
 
 .hero-headline {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(2.35rem, 6vw, 4.75rem);
+  font-size: clamp(3rem, 8.6vw, 7.1rem);
   font-weight: 700;
-  line-height: 0.96;
-  letter-spacing: -0.035em;
+  line-height: 0.92;
+  letter-spacing: -0.04em;
   text-transform: uppercase;
   color: var(--text-primary);
 }
@@ -264,34 +269,35 @@ body {
 .hero-inline-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   vertical-align: middle;
-  padding: 5px 12px;
-  margin: 0 8px;
+  padding: 8px 16px;
+  margin: 0 10px;
   background: var(--bg-dark);
   color: var(--text-on-dark);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: clamp(12px, 1.25vw, 15px);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   border: 1px solid var(--bg-dark);
-  transform: translateY(-4px);
+  transform: translateY(-6px);
 }
 
 .hero-sub-row {
-  margin-top: 22px;
+  margin-top: 12px;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: 12px;
+  gap: 16px;
 }
 
 .hero-caption {
   margin: 0;
-  max-width: 480px;
-  font-size: 13.5px;
+  max-width: 520px;
+  font-size: 14.5px;
+  line-height: 1.55;
   color: var(--text-secondary);
 }
 
