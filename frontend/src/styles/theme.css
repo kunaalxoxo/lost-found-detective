@@ -123,7 +123,7 @@ body {
   font-weight: 500;
 }
 
-/* Top Studio Header with Scroll-Shrink + Spinning Black & Red Border */
+/* Top Studio Header with Static Border & Scroll-Shrink */
 .studio-header {
   position: sticky;
   top: 0;
@@ -137,51 +137,19 @@ body {
 }
 
 .header-shell {
-  position: relative;
-  overflow: hidden;
   width: 100%;
   margin: 0 auto;
-  padding: 1.5px;
-  background: #111111;
-  transition: max-width 220ms ease;
+  border-bottom: 1.5px solid #111111;
+  background: var(--bg-surface);
+  transition: max-width 220ms ease, border-color 220ms ease;
 }
 
 .studio-header.is-scrolled .header-shell {
   max-width: 1120px;
-}
-
-.header-shell::before {
-  content: "";
-  position: absolute;
-  width: 200vmax;
-  height: 200vmax;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%) rotate(0deg);
-  background: conic-gradient(
-    #111111 0deg 255deg,
-    var(--accent-red) 285deg 335deg,
-    #111111 360deg
-  );
-  animation: nav-border-spin 5s linear infinite;
-  pointer-events: none;
-}
-
-@keyframes nav-border-spin {
-  to {
-    transform: translate(-50%, -50%) rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .header-shell::before {
-    animation: none;
-  }
+  border: 1.5px solid var(--accent-red);
 }
 
 .header-inner {
-  position: relative;
-  z-index: 1;
   background: var(--bg-surface);
   width: 100%;
   margin: 0 auto;
