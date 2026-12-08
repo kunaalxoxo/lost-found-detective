@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, MotionConfig } from "motion/react";
 import type { Auth, User } from "firebase/auth";
-import { ArrowDown, LogOut, Plus, ShieldCheck, X } from "lucide-react";
+import { ArrowDown, LogOut, Plus, RefreshCw, ShieldCheck, X } from "lucide-react";
 import {
   api,
   DemoPersona,
@@ -88,6 +88,7 @@ export default function App() {
   const [googleAuthEnabled, setGoogleAuthEnabled] = useState(false);
   const [googleUser, setGoogleUser] = useState<User | null>(null);
   const [scrolled, setScrolled] = useState(false);
+  const [storageBackend, setStorageBackend] = useState<"memory" | "firestore" | null>(null);
 
   const workspaceRef = useRef<HTMLElement>(null);
 
@@ -152,10 +153,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    Promise.all([api.getSafeZones(), api.getDemoPersonas()])
-      .then(([zones, demo]) => {
+    Promise.all([api.getSafeZones(), api.getDemoPersonas(), api.getHealth()])
+      .then(([zones, demo, health]) => {
         setSafeZones(zones);
         setPersonas(demo);
+        setStorageBackend(health.storage_backend);
       })
       .catch(() => {
         // handled cleanly
@@ -174,6 +176,16 @@ export default function App() {
       unsubscribe?.();
     };
   }, [refreshCoreData]);
+
+  // Auto-refresh feed when user switches back to this browser tab/account
+  useEffect(() => {
+    function handleFocus() {
+      void refreshCoreData();
+      void fetchFilteredItems(activeTab, searchQuery, zoneFilter, categoryFilter, statusFilter);
+    }
+    window.addEventListener("focus", handleFocus);
+    return () => window.removeEventListener("focus", handleFocus);
+  }, [activeTab, searchQuery, zoneFilter, categoryFilter, statusFilter, fetchFilteredItems, refreshCoreData]);
 
   useEffect(() => {
     void fetchFilteredItems(activeTab, searchQuery, zoneFilter, categoryFilter, statusFilter);
@@ -480,6 +492,16 @@ export default function App() {
       </section>
 
       <main id="main-content" ref={workspaceRef} className="workspace-wrap">
+        {storageBackend === "memory" && (
+          <div className="alert alert-info row-between" style={{ marginBottom: "14px" }}>
+            <span>
+              <strong>Note:</strong> Running with ephemeral in-memory storage. Set{" "}
+              <code>STORAGE_BACKEND=firestore</code> + <code>FIREBASE_SERVICE_ACCOUNT_JSON</code>{" "}
+              in your deployment environment so items persist across all accounts and devices.
+            </span>
+          </div>
+        )}
+
         {statusBanner && (
           <div
             className="alert alert-info row-between"
@@ -623,13 +645,32 @@ export default function App() {
                   )}
                 </h2>
               </div>
-              <p className="section-sub">
-                {activeTab === "found"
-                  ? "Blurred previews protect private ownership traits"
-                  : activeTab === "lost"
-                    ? "Post sighting tips to help locate lost items"
-                    : "Hybrid vector, geo-decay, and causal timestamp ranking"}
-              </p>
+              <div className="row-wrap">
+                <p className="section-sub">
+                  {activeTab === "found"
+                    ? "Blurred previews protect private ownership traits"
+                    : activeTab === "lost"
+                      ? "Post sighting tips to help locate lost items"
+                      : "Hybrid vector, geo-decay, and causal timestamp ranking"}
+                </p>
+                <button
+                  type="button"
+                  className="pill-btn"
+                  onClick={() => {
+                    void refreshCoreData();
+                    void fetchFilteredItems(
+                      activeTab,
+                      searchQuery,
+                      zoneFilter,
+                      categoryFilter,
+                      statusFilter,
+                    );
+                  }}
+                >
+                  <RefreshCw size={11} strokeWidth={1.75} aria-hidden="true" />
+                  Refresh
+                </button>
+              </div>
             </div>
 
             <DetectiveFeed

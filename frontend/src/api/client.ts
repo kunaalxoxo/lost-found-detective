@@ -121,8 +121,15 @@ export interface PublicConfigResponse {
   googleAuthEnabled: boolean;
 }
 
+export interface HealthResponse {
+  status: string;
+  service: string;
+  ai_mode: "live" | "fallback";
+  storage_backend: "memory" | "firestore";
+}
+
 async function requestJson<T>(url: string, options: RequestInit = {}): Promise<T> {
-  const res = await fetch(url, options);
+  const res = await fetch(url, { cache: "no-store", ...options });
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;
     try {
@@ -137,6 +144,7 @@ async function requestJson<T>(url: string, options: RequestInit = {}): Promise<T
 }
 
 export const api = {
+  getHealth: () => requestJson<HealthResponse>("/api/health"),
   getPublicConfig: () => requestJson<PublicConfigResponse>("/api/public-config"),
   getSafeZones: () => requestJson<SafeZone[]>("/api/safe-zones"),
   getDemoPersonas: () => requestJson<Record<string, DemoPersona>>("/api/demo/personas"),

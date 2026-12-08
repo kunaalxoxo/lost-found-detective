@@ -69,6 +69,7 @@ def test_settings_accepts_inline_firebase_service_account_json(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("FIREBASE_SERVICE_ACCOUNT_JSON", '  {"project_id": "demo-proj"}  ')
-    settings = Settings(hmac_secret="prod-secret-value-at-least-32-chars")
+    settings = Settings(_env_file=None, hmac_secret="prod-secret-value-at-least-32-chars")
     settings.resolve_secrets()
     assert settings.firebase_service_account_json == '{"project_id": "demo-proj"}'
+    assert settings.effective_storage_backend == "firestore"

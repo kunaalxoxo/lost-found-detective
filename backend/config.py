@@ -52,7 +52,7 @@ class Settings(BaseSettings):
 
     # Google Cloud
     google_cloud_project: str = Field(default="")
-    storage_backend: Literal["memory", "firestore"] = Field(default="memory")
+    storage_backend: Literal["auto", "memory", "firestore"] = Field(default="auto")
     use_firestore: bool = Field(default=False)
     use_secret_manager: bool = Field(default=False)
     firebase_service_account_json: str = Field(
@@ -74,8 +74,12 @@ class Settings(BaseSettings):
 
     @property
     def is_firestore(self) -> bool:
-        """Return True when Firestore persistence is active."""
-        return self.storage_backend == "firestore" or self.use_firestore
+        """Return True when Firestore persistence is explicitly enabled or configured."""
+        if self.storage_backend == "memory":
+            return False
+        if self.storage_backend == "firestore" or self.use_firestore:
+            return True
+        return bool(self.firebase_service_account_json.strip())
 
     @property
     def effective_storage_backend(self) -> Literal["memory", "firestore"]:
