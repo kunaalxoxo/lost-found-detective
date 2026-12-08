@@ -23,6 +23,7 @@ from backend.models.schemas import (
     FinderDecisionRequest,
     FinderDecisionResponse,
     HandoffModeRequest,
+    MatchInternalRecord,
     MatchPublicDTO,
     NotificationInternalRecord,
     VerificationInternalRecord,
@@ -45,6 +46,34 @@ router = APIRouter(prefix="/api/verifications", tags=["verifications"])
 MAX_ATTEMPTS = 2
 
 
+async def _require_owner_auth(
+    match: MatchInternalRecord,
+    x_reporter_token: str | None,
+    authorization: str | None,
+    repo: RepositoryProtocol,
+    settings: Settings,
+) -> str:
+    """Verify claimant access via X-Reporter-Token or verified Google email, return token hash."""
+    if x_reporter_token and verify_reporter_token(
+        x_reporter_token, match.lost_item_id, settings.hmac_secret
+    ):
+        return hash_token(x_reporter_token)
+
+    verified_email = verify_firebase_bearer_token(authorization)
+    lost_item = await repo.get_item(match.lost_item_id)
+    if (
+        verified_email
+        and lost_item
+        and (lost_item.contact_channel or "").strip().lower() == verified_email
+    ):
+        return lost_item.reporter_token_hash
+
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Valid lost-item X-Reporter-Token or Google account authorization is required.",
+    )
+
+
 @router.post(
     "/{match_id}/start",
     response_model=VerificationStartResponse,
@@ -53,6 +82,7 @@ MAX_ATTEMPTS = 2
 async def start_verification(
     match_id: str,
     x_reporter_token: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
     repo: RepositoryProtocol = Depends(get_repo),
     orchestrator: DetectiveOrchestrator = Depends(get_orchestrator),
     settings: Settings = Depends(get_app_settings),
@@ -62,13 +92,9 @@ async def start_verification(
     if not match:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Match not found.")
 
-    if not x_reporter_token or not verify_reporter_token(
-        x_reporter_token, match.lost_item_id, settings.hmac_secret
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Valid lost-item X-Reporter-Token header is required.",
-        )
+    claimant_hash = await _require_owner_auth(
+        match, x_reporter_token, authorization, repo, settings
+    )
 
     existing = await repo.get_verification_by_match(match_id)
     if existing:
@@ -97,7 +123,7 @@ async def start_verification(
         status="pending",
         attempts_used=0,
         questions=quiz.questions,
-        claimant_token_hash=hash_token(x_reporter_token),
+        claimant_token_hash=claimant_hash,
         expected_rubric=quiz.expected_rubric,
         created_at=datetime.now(UTC),
     )
@@ -123,6 +149,7 @@ async def submit_verification(
     match_id: str,
     payload: VerificationSubmitRequest,
     x_reporter_token: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
     repo: RepositoryProtocol = Depends(get_repo),
     orchestrator: DetectiveOrchestrator = Depends(get_orchestrator),
     settings: Settings = Depends(get_app_settings),
@@ -132,13 +159,7 @@ async def submit_verification(
     if not match:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Match not found.")
 
-    if not x_reporter_token or not verify_reporter_token(
-        x_reporter_token, match.lost_item_id, settings.hmac_secret
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Valid lost-item X-Reporter-Token header is required.",
-        )
+    await _require_owner_auth(match, x_reporter_token, authorization, repo, settings)
 
     verification = await repo.get_verification_by_match(match_id)
     if not verification:
@@ -277,6 +298,7 @@ async def submit_appeal(
     match_id: str,
     payload: AppealRequest,
     x_reporter_token: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
     repo: RepositoryProtocol = Depends(get_repo),
     settings: Settings = Depends(get_app_settings),
 ) -> AppealResponse:
@@ -285,13 +307,7 @@ async def submit_appeal(
     if not match:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Match not found.")
 
-    if not x_reporter_token or not verify_reporter_token(
-        x_reporter_token, match.lost_item_id, settings.hmac_secret
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Valid lost-item X-Reporter-Token header is required.",
-        )
+    await _require_owner_auth(match, x_reporter_token, authorization, repo, settings)
 
     verification = await repo.get_verification_by_match(match_id)
     if not verification or verification.status != "manual_review":
@@ -521,22 +537,7 @@ async def claim_handoff_pin(
     if not match:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Match not found.")
 
-    lost_item = await repo.get_item(match.lost_item_id)
-    verified_email = verify_firebase_bearer_token(authorization)
-    has_token = bool(
-        x_reporter_token
-        and verify_reporter_token(x_reporter_token, match.lost_item_id, settings.hmac_secret)
-    )
-    has_google = bool(
-        verified_email
-        and lost_item
-        and (lost_item.contact_channel or "").strip().lower() == verified_email
-    )
-    if not (has_token or has_google):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Valid lost-item X-Reporter-Token or Google account authorization is required.",
-        )
+    await _require_owner_auth(match, x_reporter_token, authorization, repo, settings)
 
     verification = await repo.get_verification_by_match(match_id)
     if not verification or verification.status != "passed":
@@ -552,6 +553,32 @@ async def claim_handoff_pin(
     pin = generate_handoff_pin()
     pin_hashed = hash_pin(pin, settings.hmac_secret)
     await repo.save_verification(verification.model_copy(update={"handoff_pin_hash": pin_hashed}))
+    await repo.save_match(
+        match.model_copy(
+            update={
+                "handoff_mode": match.handoff_mode or "pickup",
+                "handoff_details": (
+                    "Handoff initiated by owner. Finder: enter the 6-digit OTP to close the case."
+                ),
+            }
+        )
+    )
+    if found_item.reporter_token_hash:
+        await repo.save_notification(
+            NotificationInternalRecord(
+                id=str(uuid4()),
+                recipient_token_hash=found_item.reporter_token_hash,
+                match_id=match_id,
+                event_type="handoff_ready",
+                title=f"Handoff Initiated: {found_item.title}",
+                message=(
+                    "The verified owner initiated handoff and generated their 6-digit OTP. "
+                    "Enter that OTP on the match card at meetup to close the case."
+                ),
+                maps_url=verification.safe_zone.maps_url if verification.safe_zone else None,
+                created_at=datetime.now(UTC),
+            )
+        )
 
     return VerificationSubmitResponse(
         verification_id=verification.id,
@@ -598,10 +625,18 @@ async def confirm_handoff(
             )
 
     verification = await repo.get_verification_by_match(match_id)
-    if not verification or verification.status != "passed" or not verification.handoff_pin_hash:
+    if not verification or verification.status != "passed":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Match is not in a verified handoff-ready state.",
+            detail="Verification has not passed yet.",
+        )
+    if not verification.handoff_pin_hash:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "The owner has not generated their 6-digit handoff OTP yet. "
+                "Ask them to click Initiate Handoff first."
+            ),
         )
 
     if not verify_pin(payload.pin, verification.handoff_pin_hash, settings.hmac_secret):

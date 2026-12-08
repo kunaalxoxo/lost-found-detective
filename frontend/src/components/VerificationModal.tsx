@@ -6,7 +6,8 @@ import { StatefulButton } from "./ui/StatefulButton";
 
 interface VerificationModalProps {
   matchId: string;
-  token: string;
+  token?: string | null;
+  idToken?: string | null;
   mode?: "quiz" | "claim_pin";
   onClose: () => void;
   onPassed: (result: VerificationSubmitResponse) => void;
@@ -15,7 +16,8 @@ interface VerificationModalProps {
 
 export const VerificationModal: React.FC<VerificationModalProps> = ({
   matchId,
-  token,
+  token = null,
+  idToken = null,
   mode = "quiz",
   onClose,
   onPassed,
@@ -43,13 +45,13 @@ export const VerificationModal: React.FC<VerificationModalProps> = ({
     let active = true;
     const action =
       mode === "claim_pin"
-        ? api.claimPin(matchId, token).then((res) => {
+        ? api.claimPin(matchId, token, idToken).then((res) => {
             if (active) {
               setResult(res);
               if (res.passed) onPassedRef.current(res);
             }
           })
-        : api.startVerification(matchId, token).then((data) => {
+        : api.startVerification(matchId, token, idToken).then((data) => {
             if (active) setQuiz(data);
           });
 
@@ -69,7 +71,7 @@ export const VerificationModal: React.FC<VerificationModalProps> = ({
       active = false;
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [matchId, token, mode]);
+  }, [matchId, token, idToken, mode]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -81,9 +83,9 @@ export const VerificationModal: React.FC<VerificationModalProps> = ({
         question_id: q.id,
         answer: (answers[q.id] ?? "").trim(),
       }));
-      const res = await api.submitVerification(matchId, token, payload);
+      const res = await api.submitVerification(matchId, token, payload, idToken);
       setResult(res);
-      if (res.passed) onPassed(res);
+      if (res.passed) onPassedRef.current(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to grade answers.");
     } finally {
@@ -96,7 +98,7 @@ export const VerificationModal: React.FC<VerificationModalProps> = ({
     setSubmitting(true);
     setError(null);
     try {
-      await api.submitAppeal(matchId, token, appealNote.trim());
+      await api.submitAppeal(matchId, token, appealNote.trim(), idToken);
       setAppealSent(true);
       onAppealed();
     } catch (err) {

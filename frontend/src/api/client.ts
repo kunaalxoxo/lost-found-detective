@@ -199,36 +199,48 @@ export const api = {
       headers,
     });
   },
-  startVerification: (matchId: string, token: string) =>
-    requestJson<VerificationStartResponse>(`/api/verifications/${matchId}/start`, {
+  startVerification: (matchId: string, token?: string | null, idToken?: string | null) => {
+    const headers: Record<string, string> = {};
+    if (token) headers["X-Reporter-Token"] = token;
+    if (idToken) headers.Authorization = `Bearer ${idToken}`;
+    return requestJson<VerificationStartResponse>(`/api/verifications/${matchId}/start`, {
       method: "POST",
-      headers: { "X-Reporter-Token": token },
-    }),
+      headers,
+    });
+  },
   submitVerification: (
     matchId: string,
-    token: string,
+    token: string | null,
     answers: { question_id: string; answer: string }[],
-  ) =>
-    requestJson<VerificationSubmitResponse>(`/api/verifications/${matchId}/submit`, {
+    idToken?: string | null,
+  ) => {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (token) headers["X-Reporter-Token"] = token;
+    if (idToken) headers.Authorization = `Bearer ${idToken}`;
+    return requestJson<VerificationSubmitResponse>(`/api/verifications/${matchId}/submit`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Reporter-Token": token,
-      },
+      headers,
       body: JSON.stringify({ answers }),
-    }),
-  submitAppeal: (matchId: string, token: string, note: string) =>
-    requestJson<{ verification_id: string; match_id: string; status: string; message: string }>(
+    });
+  },
+  submitAppeal: (
+    matchId: string,
+    token: string | null,
+    note: string,
+    idToken?: string | null,
+  ) => {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (token) headers["X-Reporter-Token"] = token;
+    if (idToken) headers.Authorization = `Bearer ${idToken}`;
+    return requestJson<{ verification_id: string; match_id: string; status: string; message: string }>(
       `/api/verifications/${matchId}/appeal`,
       {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Reporter-Token": token,
-        },
+        headers,
         body: JSON.stringify({ note }),
       },
-    ),
+    );
+  },
   getAppealDetails: (matchId: string, token?: string | null, idToken?: string | null) => {
     const headers: Record<string, string> = {};
     if (token) headers["X-Reporter-Token"] = token;

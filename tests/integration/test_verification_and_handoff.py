@@ -408,3 +408,119 @@ def test_google_finder_sees_appeal_and_approves_across_sessions(
     )
     assert approve.status_code == 200
     assert approve.json()["status"] == "passed"
+
+
+def test_full_cross_account_lost_found_appeal_initiate_otp_close(
+    client: TestClient,
+    monkeypatch,
+) -> None:
+    def _mock_verify(auth_header: str | None) -> str | None:
+        if auth_header == "Bearer lost-user-jwt":
+            return "lost.user@campus.edu"
+        if auth_header == "Bearer found-user-jwt":
+            return "found.user@campus.edu"
+        return None
+
+    monkeypatch.setattr("backend.routers.items.verify_firebase_bearer_token", _mock_verify)
+    monkeypatch.setattr("backend.routers.notifications.verify_firebase_bearer_token", _mock_verify)
+    monkeypatch.setattr("backend.routers.verifications.verify_firebase_bearer_token", _mock_verify)
+
+    lost_bearer = {"Authorization": "Bearer lost-user-jwt"}
+    found_bearer = {"Authorization": "Bearer found-user-jwt"}
+    now = datetime.now(UTC)
+
+    # 1. Lost guy posts report
+    lost_res = client.post(
+        "/api/items",
+        headers=lost_bearer,
+        json={
+            "type": "lost",
+            "title": "Silver Casio Watch",
+            "user_description": "Lost silver Casio A158WA digital watch near Student Union.",
+            "location": {"label": "Student Union Hub", "lat": 37.4241, "lng": -122.1704},
+            "event_timestamp": (now - timedelta(hours=2)).isoformat(),
+        },
+    )
+    assert lost_res.status_code == 201
+    lost_id = lost_res.json()["item"]["id"]
+
+    # 2. Found guy uploads matching report -> both get notified
+    found_res = client.post(
+        "/api/items",
+        headers=found_bearer,
+        json={
+            "type": "found",
+            "title": "Found Silver Digital Watch",
+            "user_description": "Found silver Casio A158WA digital watch near Student Union.",
+            "location": {"label": "Student Union Hub", "lat": 37.4241, "lng": -122.1704},
+            "event_timestamp": (now - timedelta(hours=1)).isoformat(),
+            "custom_questions": [
+                {"prompt": "What engraving is on the clasp?", "expected_answer": "M.R. 2024"}
+            ],
+        },
+    )
+    assert found_res.status_code == 201
+    found_data = found_res.json()
+    match_id = next(m["id"] for m in found_data["matches"] if m["lost_item_id"] == lost_id)
+
+    assert any(
+        n["event_type"] == "match_found"
+        for n in client.get("/api/notifications", headers=lost_bearer).json()
+    )
+    assert any(
+        n["event_type"] == "match_found"
+        for n in client.get("/api/notifications", headers=found_bearer).json()
+    )
+
+    # 3. Lost guy (Google auth only) fails quiz twice and appeals
+    questions = client.post(
+        f"/api/verifications/{match_id}/start",
+        headers=lost_bearer,
+    ).json()["questions"]
+    wrong = {"answers": [{"question_id": q["id"], "answer": "wrong answer"} for q in questions]}
+    client.post(f"/api/verifications/{match_id}/submit", headers=lost_bearer, json=wrong)
+    client.post(f"/api/verifications/{match_id}/submit", headers=lost_bearer, json=wrong)
+    assert (
+        client.post(
+            f"/api/verifications/{match_id}/appeal",
+            headers=lost_bearer,
+            json={"note": "Clasp says M.R. 2024 and strap is missing one link."},
+        ).status_code
+        == 200
+    )
+
+    # 4. Found guy gets appeal request and approves
+    found_notifs = client.get("/api/notifications", headers=found_bearer).json()
+    assert any(n["event_type"] == "appeal_submitted" for n in found_notifs)
+    assert (
+        client.post(
+            f"/api/verifications/{match_id}/finder-decision",
+            headers=found_bearer,
+            json={"approved": True},
+        ).status_code
+        == 200
+    )
+
+    # 5. Lost guy initiates handoff & generates OTP; found guy gets alerted without PIN leak
+    otp_resp = client.post(f"/api/verifications/{match_id}/claim-pin", headers=lost_bearer)
+    assert otp_resp.status_code == 200
+    otp = otp_resp.json()["handoff_pin"]
+    assert otp is not None and len(otp) == 6
+
+    found_after_otp = client.get("/api/notifications", headers=found_bearer).json()
+    assert any("Handoff Initiated" in n["title"] for n in found_after_otp)
+    assert all(otp not in n["message"] for n in found_after_otp)
+
+    # 6. Found guy enters wrong OTP (403) then matching OTP (200) -> case closed
+    bad = client.post(
+        f"/api/verifications/{match_id}/confirm-handoff",
+        json={"pin": "000000" if otp != "000000" else "111111"},
+    )
+    assert bad.status_code == 403
+
+    close = client.post(
+        f"/api/verifications/{match_id}/confirm-handoff",
+        json={"pin": otp},
+    )
+    assert close.status_code == 200
+    assert close.json()["status"] == "recovered"

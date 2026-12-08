@@ -8,7 +8,7 @@ interface RecoveryCardProps {
   finderToken?: string | null;
   idToken?: string | null;
   onClose: () => void;
-  onUpdated: (msg: string) => void;
+  onUpdated: (msg: string, approved?: boolean) => void;
 }
 
 export const RecoveryCard: React.FC<RecoveryCardProps> = ({
@@ -72,7 +72,7 @@ export const RecoveryCard: React.FC<RecoveryCardProps> = ({
     try {
       const res = await api.finderDecision(matchId, finderToken, approved, idToken);
       setStatusMsg(res.message);
-      onUpdated(res.message);
+      onUpdated(res.message, approved);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to record decision.");
     } finally {

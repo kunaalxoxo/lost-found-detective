@@ -1262,6 +1262,7 @@ textarea:focus {
 }
 
 .footer-giant-wordmark {
+  position: relative;
   max-width: 1320px;
   margin: 0 auto;
   font-family: var(--font-display);
@@ -1270,20 +1271,44 @@ textarea:focus {
   line-height: 0.85;
   letter-spacing: -0.04em;
   text-transform: uppercase;
-  color: var(--text-primary);
   user-select: none;
   overflow: hidden;
   cursor: default;
-  transition:
-    color 260ms ease,
-    text-shadow 260ms ease;
 }
 
-.footer-giant-wordmark:hover {
+.footer-wordmark-base {
+  display: block;
+  color: rgba(17, 17, 17, 0.08);
+  -webkit-text-stroke: 1.5px rgba(17, 17, 17, 0.28);
+}
+
+.footer-wordmark-glow {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
   color: var(--accent-red-bright);
-  text-shadow:
-    0 0 22px rgba(185, 43, 28, 0.55),
-    0 0 54px rgba(224, 72, 54, 0.35);
+  -webkit-text-stroke: 1.5px var(--accent-red);
+  filter: drop-shadow(0 0 18px rgba(185, 43, 28, 0.72))
+    drop-shadow(0 0 42px rgba(224, 72, 54, 0.45));
+  opacity: 0;
+  -webkit-mask-image: radial-gradient(
+    220px circle at var(--mx, -500px) var(--my, -500px),
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.6) 42%,
+    transparent 74%
+  );
+  mask-image: radial-gradient(
+    220px circle at var(--mx, -500px) var(--my, -500px),
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.6) 42%,
+    transparent 74%
+  );
+  transition: opacity 220ms ease;
+}
+
+.footer-giant-wordmark[data-hovered="true"] .footer-wordmark-glow {
+  opacity: 1;
 }
 
 .stack-sm {

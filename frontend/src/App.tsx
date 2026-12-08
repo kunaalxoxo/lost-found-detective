@@ -95,7 +95,7 @@ export default function App() {
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
   const [verifyState, setVerifyState] = useState<{
     matchId: string;
-    token: string;
+    token: string | null;
     mode: "quiz" | "claim_pin";
   } | null>(null);
   const [finderModalState, setFinderModalState] = useState<{
@@ -867,8 +867,8 @@ export default function App() {
               onClaimFoundItem={(item) => void handleClaimFoundItem(item)}
               onStartVerification={(match, mode = "quiz", overrideToken) => {
                 const tok =
-                  overrideToken ?? tokenByItemId[match.lost_item_id] ?? activeToken;
-                if (tok) {
+                  overrideToken ?? tokenByItemId[match.lost_item_id] ?? activeToken ?? null;
+                if (tok || googleIdToken) {
                   setVerifyState({ matchId: match.id, token: tok, mode });
                 }
               }}
@@ -920,8 +920,21 @@ export default function App() {
             </div>
           </div>
         </div>
-        <div className="footer-giant-wordmark" aria-hidden="true">
-          SCOUT
+        <div
+          className="footer-giant-wordmark"
+          aria-hidden="true"
+          onMouseMove={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            e.currentTarget.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+            e.currentTarget.style.setProperty("--my", `${e.clientY - rect.top}px`);
+            e.currentTarget.dataset.hovered = "true";
+          }}
+          onMouseLeave={(e) => {
+            delete e.currentTarget.dataset.hovered;
+          }}
+        >
+          <span className="footer-wordmark-base">SCOUT</span>
+          <span className="footer-wordmark-glow">SCOUT</span>
         </div>
       </footer>
 
@@ -948,12 +961,13 @@ export default function App() {
         <VerificationModal
           matchId={verifyState.matchId}
           token={verifyState.token}
+          idToken={googleIdToken}
           mode={verifyState.mode}
           onClose={() => setVerifyState(null)}
           onPassed={handleVerificationPassed}
           onAppealed={() => {
             setStatusBanner(
-              "Manual review appeal sent! Switch to the Finder persona to approve or decline.",
+              "Manual review appeal sent to the finder for approval.",
             );
             void refreshCoreData();
           }}
@@ -967,9 +981,13 @@ export default function App() {
           finderToken={finderModalState.finderToken}
           idToken={googleIdToken}
           onClose={() => setFinderModalState(null)}
-          onUpdated={(msg) => {
+          onUpdated={(msg, approved) => {
             setStatusBanner(msg);
+            if (approved) {
+              setActiveTab("matches");
+            }
             void refreshCoreData();
+            void fetchFilteredItems(activeTab, searchQuery, zoneFilter, categoryFilter, statusFilter);
             void refreshNotifications();
           }}
         />
