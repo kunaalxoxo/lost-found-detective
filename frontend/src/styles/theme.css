@@ -1289,24 +1289,17 @@ textarea:focus {
   padding: 28px 0 20px;
   display: block;
   pointer-events: none;
-  color: var(--accent-red-bright);
-  text-shadow:
-    0 0 24px rgba(185, 43, 28, 0.55),
-    0 0 52px rgba(224, 72, 54, 0.35);
+  background: radial-gradient(
+    220px circle at var(--mx, -500px) var(--my, -500px),
+    #ff4d38 0%,
+    #b92b1c 48%,
+    transparent 76%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
   opacity: 0;
-  -webkit-mask-image: radial-gradient(
-    220px circle at var(--mx, -500px) var(--my, -500px),
-    rgba(0, 0, 0, 1) 0%,
-    rgba(0, 0, 0, 0.55) 45%,
-    transparent 75%
-  );
-  mask-image: radial-gradient(
-    220px circle at var(--mx, -500px) var(--my, -500px),
-    rgba(0, 0, 0, 1) 0%,
-    rgba(0, 0, 0, 0.55) 45%,
-    transparent 75%
-  );
-  transition: opacity 220ms ease;
+  transition: opacity 200ms ease;
 }
 
 .footer-giant-wordmark[data-hovered="true"] .footer-wordmark-glow {
