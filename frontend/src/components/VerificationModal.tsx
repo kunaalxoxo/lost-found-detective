@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { MapPin, ShieldCheck, X } from "lucide-react";
 import { api, VerificationStartResponse, VerificationSubmitResponse } from "../api/client";
+import { EncryptedPinReveal } from "./ui/EncryptedPinReveal";
+import { StatefulButton } from "./ui/StatefulButton";
 
 interface VerificationModalProps {
   matchId: string;
@@ -164,10 +166,10 @@ export const VerificationModal: React.FC<VerificationModalProps> = ({
               </div>
             )}
 
-            <button type="submit" className="btn btn-primary" disabled={submitting}>
+            <StatefulButton type="submit" loading={submitting} loadingLabel="Grading Answers...">
               <ShieldCheck size={15} strokeWidth={1.5} aria-hidden="true" />
-              {submitting ? "Grading Answers..." : "Submit Answers"}
-            </button>
+              Submit Answers
+            </StatefulButton>
           </form>
         )}
 
@@ -196,9 +198,9 @@ export const VerificationModal: React.FC<VerificationModalProps> = ({
                     onChange={(e) => setAppealNote(e.target.value)}
                   />
                 </div>
-                <button type="submit" className="btn btn-primary" disabled={submitting}>
-                  {submitting ? "Sending Appeal..." : "Send Manual Review Appeal"}
-                </button>
+                <StatefulButton type="submit" loading={submitting} loadingLabel="Sending Appeal...">
+                  Send Manual Review Appeal
+                </StatefulButton>
               </form>
             )}
           </div>
@@ -212,7 +214,7 @@ export const VerificationModal: React.FC<VerificationModalProps> = ({
                 <p style={{ fontWeight: 600, fontSize: "13px", margin: "0 0 6px" }}>
                   One-Time 6-Digit Recovery PIN (share in person with the finder):
                 </p>
-                <div className="pin-box">{result.handoff_pin}</div>
+                <EncryptedPinReveal pin={result.handoff_pin} />
               </div>
             )}
             {result.safe_zone && (

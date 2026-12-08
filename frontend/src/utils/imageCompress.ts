@@ -1,10 +1,12 @@
 export interface CompressedImage {
   dataUrl: string;
   mimeType: "image/webp" | "image/jpeg";
+  originalBytes: number;
+  compressedBytes: number;
 }
 
 /**
- * Resize and compress an image client-side before upload to minimize bandwidth and Cloud Run latency.
+ * Resize and compress an image client-side before upload to minimize bandwidth and cold-start latency.
  */
 export async function compressImageFile(
   file: File,
@@ -27,11 +29,15 @@ export async function compressImageFile(
   bitmap.close();
 
   const webpUrl = canvas.toDataURL("image/webp", quality);
-  if (webpUrl.startsWith("data:image/webp")) {
-    return { dataUrl: webpUrl, mimeType: "image/webp" };
-  }
+  const isWebp = webpUrl.startsWith("data:image/webp");
+  const finalUrl = isWebp ? webpUrl : canvas.toDataURL("image/jpeg", quality);
+  const base64Part = finalUrl.split(",")[1] ?? "";
+  const compressedBytes = Math.round((base64Part.length * 3) / 4);
+
   return {
-    dataUrl: canvas.toDataURL("image/jpeg", quality),
-    mimeType: "image/jpeg",
+    dataUrl: finalUrl,
+    mimeType: isWebp ? "image/webp" : "image/jpeg",
+    originalBytes: file.size,
+    compressedBytes,
   };
 }

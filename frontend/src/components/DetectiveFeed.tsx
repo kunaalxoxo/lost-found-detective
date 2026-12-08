@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowLeftRight,
   Clock,
@@ -10,6 +11,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { api, ItemPublic, MatchPublic, SightingComment } from "../api/client";
+import { SpotlightCard } from "./ui/SpotlightCard";
 
 interface DetectiveFeedProps {
   activeTab: "found" | "lost" | "matches";
@@ -98,144 +100,165 @@ export const DetectiveFeed: React.FC<DetectiveFeedProps> = ({
             </p>
           </div>
         ) : (
-          matches.map((match) => {
-            const lostItem = itemById.get(match.lost_item_id);
-            const foundItem = itemById.get(match.found_item_id);
-            const isOwner = Boolean(activeToken && activeItemId === match.lost_item_id);
-            const isFinder = Boolean(activeToken && activeItemId === match.found_item_id);
+          <AnimatePresence mode="popLayout">
+            {matches.map((match) => {
+              const lostItem = itemById.get(match.lost_item_id);
+              const foundItem = itemById.get(match.found_item_id);
+              const isOwner = Boolean(activeToken && activeItemId === match.lost_item_id);
+              const isFinder = Boolean(activeToken && activeItemId === match.found_item_id);
 
-            const vectorPct = Math.round(match.score_breakdown.vector * 100);
-            const geoPct = Math.round(match.score_breakdown.geo * 100);
-            const timePct = Math.round(match.score_breakdown.time * 100);
+              const vectorPct = Math.round(match.score_breakdown.vector * 100);
+              const geoPct = Math.round(match.score_breakdown.geo * 100);
+              const timePct = Math.round(match.score_breakdown.time * 100);
 
-            return (
-              <article key={match.id} className="match-card">
-                <div className="row-between">
-                  <div className="row-wrap">
-                    <span className={`badge badge-${match.status}`}>{match.status}</span>
-                    <span className="badge badge-matched mono">
-                      {Math.round(match.hybrid_score * 100)}% confidence
+              return (
+                <SpotlightCard key={match.id} className="match-card">
+                  <div className="row-between">
+                    <div className="row-wrap">
+                      <span className={`badge badge-${match.status}`}>{match.status}</span>
+                      <span className="badge badge-matched mono">
+                        {Math.round(match.hybrid_score * 100)}% confidence
+                      </span>
+                    </div>
+                    <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
+                      {formatRelativeTime(match.created_at)}
                     </span>
                   </div>
-                  <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
-                    {formatRelativeTime(match.created_at)}
-                  </span>
-                </div>
 
-                <div className="match-pair">
-                  <div className="match-side">
-                    <div style={{ fontSize: "11px", fontWeight: 600, color: "var(--accent-amber)" }}>
-                      LOST REPORT
+                  <div className="match-pair">
+                    <div className="match-side">
+                      <div
+                        style={{ fontSize: "11px", fontWeight: 600, color: "var(--accent-amber)" }}
+                      >
+                        LOST REPORT
+                      </div>
+                      <div style={{ fontWeight: 600, fontSize: "14px" }}>
+                        {lostItem?.title ?? "Lost Item"}
+                      </div>
+                      <div style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
+                        {lostItem?.location.label ?? "Campus"}
+                      </div>
                     </div>
-                    <div style={{ fontWeight: 600, fontSize: "14px" }}>
-                      {lostItem?.title ?? "Lost Item"}
+
+                    <div style={{ color: "var(--text-secondary)", textAlign: "center" }}>
+                      <ArrowLeftRight size={16} strokeWidth={1.5} aria-hidden="true" />
                     </div>
-                    <div style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
-                      {lostItem?.location.label ?? "Campus"}
+
+                    <div className="match-side">
+                      <div
+                        style={{ fontSize: "11px", fontWeight: 600, color: "var(--accent-teal)" }}
+                      >
+                        FOUND REPORT
+                      </div>
+                      <div style={{ fontWeight: 600, fontSize: "14px" }}>
+                        {foundItem?.title ?? "Found Item"}
+                      </div>
+                      <div style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
+                        {foundItem?.location.label ?? "Campus"}
+                      </div>
                     </div>
                   </div>
 
-                  <div style={{ color: "var(--text-secondary)", textAlign: "center" }}>
-                    <ArrowLeftRight size={16} strokeWidth={1.5} aria-hidden="true" />
+                  <div className="signal-bars">
+                    <div>
+                      <div className="row-between" style={{ fontSize: "12px" }}>
+                        <span>Vector</span>
+                        <span className="mono">{vectorPct}%</span>
+                      </div>
+                      <div className="signal-bar-track">
+                        <motion.div
+                          className="signal-bar-fill"
+                          initial={{ width: 0 }}
+                          animate={{ width: `${vectorPct}%` }}
+                          transition={{ duration: 0.45, ease: "easeOut" }}
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <div className="row-between" style={{ fontSize: "12px" }}>
+                        <span>Location</span>
+                        <span className="mono">{geoPct}%</span>
+                      </div>
+                      <div className="signal-bar-track">
+                        <motion.div
+                          className="signal-bar-fill"
+                          initial={{ width: 0 }}
+                          animate={{ width: `${geoPct}%` }}
+                          transition={{ duration: 0.45, delay: 0.05, ease: "easeOut" }}
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <div className="row-between" style={{ fontSize: "12px" }}>
+                        <span>Time</span>
+                        <span className="mono">{timePct}%</span>
+                      </div>
+                      <div className="signal-bar-track">
+                        <motion.div
+                          className="signal-bar-fill"
+                          initial={{ width: 0 }}
+                          animate={{ width: `${timePct}%` }}
+                          transition={{ duration: 0.45, delay: 0.1, ease: "easeOut" }}
+                        />
+                      </div>
+                    </div>
                   </div>
 
-                  <div className="match-side">
-                    <div style={{ fontSize: "11px", fontWeight: 600, color: "var(--accent-teal)" }}>
-                      FOUND REPORT
-                    </div>
-                    <div style={{ fontWeight: 600, fontSize: "14px" }}>
-                      {foundItem?.title ?? "Found Item"}
-                    </div>
-                    <div style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
-                      {foundItem?.location.label ?? "Campus"}
-                    </div>
-                  </div>
-                </div>
+                  <details className="reasoning-details">
+                    <summary>Detective Reasoning</summary>
+                    <p style={{ margin: "6px 0 0" }}>{match.reasoning_trace}</p>
+                  </details>
 
-                <div className="signal-bars">
-                  <div>
-                    <div className="row-between" style={{ fontSize: "12px" }}>
-                      <span>Vector</span>
-                      <span className="mono">{vectorPct}%</span>
-                    </div>
-                    <div className="signal-bar-track">
-                      <div className="signal-bar-fill" style={{ width: `${vectorPct}%` }} />
-                    </div>
-                  </div>
-                  <div>
-                    <div className="row-between" style={{ fontSize: "12px" }}>
-                      <span>Location</span>
-                      <span className="mono">{geoPct}%</span>
-                    </div>
-                    <div className="signal-bar-track">
-                      <div className="signal-bar-fill" style={{ width: `${geoPct}%` }} />
-                    </div>
-                  </div>
-                  <div>
-                    <div className="row-between" style={{ fontSize: "12px" }}>
-                      <span>Time</span>
-                      <span className="mono">{timePct}%</span>
-                    </div>
-                    <div className="signal-bar-track">
-                      <div className="signal-bar-fill" style={{ width: `${timePct}%` }} />
-                    </div>
-                  </div>
-                </div>
-
-                <details className="reasoning-details">
-                  <summary>Detective Reasoning</summary>
-                  <p style={{ margin: "6px 0 0" }}>{match.reasoning_trace}</p>
-                </details>
-
-                <div className="row-wrap">
-                  {(match.status === "candidate" || match.status === "verifying") && isOwner && (
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={() => onStartVerification(match, "quiz")}
-                    >
-                      <ShieldCheck size={15} strokeWidth={1.5} aria-hidden="true" />
-                      Verify Ownership
-                    </button>
-                  )}
-                  {match.status === "verifying" && isFinder && (
-                    <button
-                      type="button"
-                      className="btn btn-outline"
-                      onClick={() => onOpenFinderModal(match)}
-                    >
-                      Review Appeal
-                    </button>
-                  )}
-                  {match.status === "verified" && isOwner && (
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={() => onStartVerification(match, "claim_pin")}
-                    >
-                      View Recovery PIN &amp; Map
-                    </button>
-                  )}
-                  {match.status === "verified" && isFinder && (
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={() => onOpenFinderModal(match)}
-                    >
-                      Confirm Handoff PIN
-                    </button>
-                  )}
-                  {(match.status === "candidate" || match.status === "verifying") &&
-                    !isOwner &&
-                    !isFinder && (
-                      <span style={{ fontSize: "12.5px", color: "var(--text-secondary)" }}>
-                        Switch to Owner or Finder in the sidebar to act on this match.
-                      </span>
+                  <div className="row-wrap">
+                    {(match.status === "candidate" || match.status === "verifying") && isOwner && (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() => onStartVerification(match, "quiz")}
+                      >
+                        <ShieldCheck size={15} strokeWidth={1.5} aria-hidden="true" />
+                        Verify Ownership
+                      </button>
                     )}
-                </div>
-              </article>
-            );
-          })
+                    {match.status === "verifying" && isFinder && (
+                      <button
+                        type="button"
+                        className="btn btn-outline"
+                        onClick={() => onOpenFinderModal(match)}
+                      >
+                        Review Appeal
+                      </button>
+                    )}
+                    {match.status === "verified" && isOwner && (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() => onStartVerification(match, "claim_pin")}
+                      >
+                        View Recovery PIN &amp; Map
+                      </button>
+                    )}
+                    {match.status === "verified" && isFinder && (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() => onOpenFinderModal(match)}
+                      >
+                        Confirm Handoff PIN
+                      </button>
+                    )}
+                    {(match.status === "candidate" || match.status === "verifying") &&
+                      !isOwner &&
+                      !isFinder && (
+                        <span style={{ fontSize: "12.5px", color: "var(--text-secondary)" }}>
+                          Switch to Owner or Finder in the sidebar to act on this match.
+                        </span>
+                      )}
+                  </div>
+                </SpotlightCard>
+              );
+            })}
+          </AnimatePresence>
         )}
       </section>
     );
@@ -256,9 +279,10 @@ export const DetectiveFeed: React.FC<DetectiveFeedProps> = ({
           </p>
         </div>
       ) : (
-        items.map((item) => (
-          <article key={item.id} className="item-card">
-            <div className="media-box">
+        <AnimatePresence mode="popLayout">
+          {items.map((item) => (
+            <SpotlightCard key={item.id} className="item-card">
+              <div className="media-box">
               {item.image_thumbnail_b64 ? (
                 <img
                   src={item.image_thumbnail_b64}
@@ -384,8 +408,9 @@ export const DetectiveFeed: React.FC<DetectiveFeedProps> = ({
                 </>
               )}
             </div>
-          </article>
-        ))
+          </SpotlightCard>
+          ))}
+        </AnimatePresence>
       )}
     </section>
   );

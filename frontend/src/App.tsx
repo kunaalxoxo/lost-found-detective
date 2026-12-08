@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { motion, MotionConfig } from "motion/react";
 import {
   Bell,
   Menu,
@@ -24,6 +25,8 @@ import { NotificationTray } from "./components/NotificationTray";
 import { RecoveryCard } from "./components/RecoveryCard";
 import { ReportForm } from "./components/ReportForm";
 import { VerificationModal } from "./components/VerificationModal";
+import { MultiStepLoader } from "./components/ui/MultiStepLoader";
+import { SearchBar } from "./components/ui/SearchBar";
 
 interface SubmittedReport {
   label: string;
@@ -73,6 +76,7 @@ export default function App() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
 
   const [reportModalType, setReportModalType] = useState<"lost" | "found" | null>(null);
+  const [isSubmittingReport, setIsSubmittingReport] = useState(false);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
   const [verifyState, setVerifyState] = useState<{
     matchId: string;
@@ -210,7 +214,7 @@ export default function App() {
   }
 
   return (
-    <>
+    <MotionConfig reducedMotion="user">
       <a className="skip-link" href="#main-content">
         Skip to main content
       </a>
@@ -260,71 +264,54 @@ export default function App() {
             </div>
 
             <nav className="nav-list" aria-label="Sections">
-              <button
-                type="button"
-                className="nav-item"
-                aria-current={activeTab === "found" ? "page" : undefined}
-                onClick={() => {
-                  setActiveTab("found");
-                  setSidebarOpen(false);
-                }}
-              >
-                <span className="nav-item-left">
-                  <PackageSearch size={16} strokeWidth={1.5} aria-hidden="true" />
-                  Found Feed
-                </span>
-                <span className="count-pill">{foundCount}</span>
-              </button>
-
-              <button
-                type="button"
-                className="nav-item"
-                aria-current={activeTab === "lost" ? "page" : undefined}
-                onClick={() => {
-                  setActiveTab("lost");
-                  setSidebarOpen(false);
-                }}
-              >
-                <span className="nav-item-left">
-                  <Search size={16} strokeWidth={1.5} aria-hidden="true" />
-                  Lost Feed
-                </span>
-                <span className="count-pill">{lostCount}</span>
-              </button>
-
-              <button
-                type="button"
-                className="nav-item"
-                aria-current={activeTab === "matches" ? "page" : undefined}
-                onClick={() => {
-                  setActiveTab("matches");
-                  setSidebarOpen(false);
-                }}
-              >
-                <span className="nav-item-left">
-                  <Sparkles size={16} strokeWidth={1.5} aria-hidden="true" />
-                  AI Matches
-                </span>
-                <span className="count-pill">{matches.length}</span>
-              </button>
-
-              <button
-                type="button"
-                className="nav-item"
-                aria-current={activeTab === "alerts" ? "page" : undefined}
-                onClick={() => {
-                  setActiveTab("alerts");
-                  setSidebarOpen(false);
-                }}
-              >
-                <span className="nav-item-left">
-                  <Bell size={16} strokeWidth={1.5} aria-hidden="true" />
-                  Alerts
-                </span>
-                <span className={`count-pill ${unreadCount > 0 ? "count-pill-alert" : ""}`}>
-                  {unreadCount}
-                </span>
-              </button>
+              {(
+                [
+                  { id: "found", label: "Found Feed", icon: PackageSearch, count: foundCount },
+                  { id: "lost", label: "Lost Feed", icon: Search, count: lostCount },
+                  { id: "matches", label: "AI Matches", icon: Sparkles, count: matches.length },
+                  {
+                    id: "alerts",
+                    label: "Alerts",
+                    icon: Bell,
+                    count: unreadCount,
+                    isAlert: unreadCount > 0,
+                  },
+                ] as const
+              ).map((tab) => {
+                const Icon = tab.icon;
+                const isActive = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    className="nav-item"
+                    aria-current={isActive ? "page" : undefined}
+                    onClick={() => {
+                      setActiveTab(tab.id);
+                      setSidebarOpen(false);
+                    }}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="nav-active-pill"
+                        className="nav-active-bg"
+                        transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                      />
+                    )}
+                    <span className="nav-item-left">
+                      <Icon size={16} strokeWidth={1.5} aria-hidden="true" />
+                      {tab.label}
+                    </span>
+                    <span
+                      className={`count-pill ${
+                        "isAlert" in tab && tab.isAlert ? "count-pill-alert" : ""
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
             </nav>
 
             <div className="stack-md">
@@ -406,48 +393,31 @@ export default function App() {
               <Menu size={18} strokeWidth={1.5} aria-hidden="true" />
             </button>
 
-            <div className="search-wrap" role="search" aria-label="AI Semantic Search">
-              <span className="search-icon" aria-hidden="true">
-                <Search size={16} strokeWidth={1.5} />
-              </span>
-              <input
-                type="search"
-                className="search-input"
-                aria-label="AI semantic search"
-                placeholder="Search items semantically (e.g., silver laptop, blue bottle)..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-              {searchQuery ? (
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  style={{ position: "absolute", right: "4px", padding: "4px 6px" }}
-                  onClick={() => setSearchQuery("")}
-                  aria-label="Clear search"
-                >
-                  <X size={14} strokeWidth={1.5} aria-hidden="true" />
-                </button>
-              ) : (
-                <span className="search-badge">
-                  <Sparkles size={11} strokeWidth={1.5} aria-hidden="true" />
-                  AI Search
-                </span>
-              )}
-            </div>
+            <SearchBar value={searchQuery} onChange={setSearchQuery} />
 
             <div className="status-pills" role="group" aria-label="Filter by status">
-              {STATUS_FILTERS.map((sf) => (
-                <button
-                  key={sf.value || "all"}
-                  type="button"
-                  className="pill-btn"
-                  aria-pressed={statusFilter === sf.value}
-                  onClick={() => setStatusFilter(sf.value)}
-                >
-                  {sf.label}
-                </button>
-              ))}
+              {STATUS_FILTERS.map((sf) => {
+                const isSelected = statusFilter === sf.value;
+                return (
+                  <span key={sf.value || "all"} className="status-pill-wrap">
+                    {isSelected && (
+                      <motion.span
+                        layoutId="status-active-pill"
+                        className="status-pill-bg"
+                        transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                      />
+                    )}
+                    <button
+                      type="button"
+                      className="pill-btn"
+                      aria-pressed={isSelected}
+                      onClick={() => setStatusFilter(sf.value)}
+                    >
+                      {sf.label}
+                    </button>
+                  </span>
+                );
+              })}
             </div>
           </header>
 
@@ -528,9 +498,12 @@ export default function App() {
           initialType={reportModalType}
           safeZones={safeZones}
           onClose={() => setReportModalType(null)}
+          onSubmittingChange={setIsSubmittingReport}
           onCreated={handleCreated}
         />
       )}
+
+      <MultiStepLoader active={isSubmittingReport} />
 
       {verifyState && (
         <VerificationModal
@@ -561,6 +534,6 @@ export default function App() {
           }}
         />
       )}
-    </>
+    </MotionConfig>
   );
 }

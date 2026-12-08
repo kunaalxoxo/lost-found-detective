@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { MapPin, Plus, Trash2, X } from "lucide-react";
 import { api, ItemCreateResponse, SafeZone } from "../api/client";
-import { compressImageFile } from "../utils/imageCompress";
+import { CompressedImage } from "../utils/imageCompress";
+import { FileUploadZone } from "./ui/FileUploadZone";
+import { StatefulButton } from "./ui/StatefulButton";
 
 interface CustomQuestionDraft {
   prompt: string;
@@ -12,6 +14,7 @@ interface ReportFormProps {
   initialType: "lost" | "found";
   safeZones: SafeZone[];
   onClose: () => void;
+  onSubmittingChange: (active: boolean) => void;
   onCreated: (res: ItemCreateResponse) => void;
 }
 
@@ -19,6 +22,7 @@ export const ReportForm: React.FC<ReportFormProps> = ({
   initialType,
   safeZones,
   onClose,
+  onSubmittingChange,
   onCreated,
 }) => {
   const [type, setType] = useState<"lost" | "found">(initialType);
@@ -28,11 +32,7 @@ export const ReportForm: React.FC<ReportFormProps> = ({
   const [customCoords, setCustomCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [geoNote, setGeoNote] = useState("");
   const [timestamp, setTimestamp] = useState(() => new Date().toISOString().slice(0, 16));
-  const [imagePreview, setImagePreview] = useState<string | null>(null);
-  const [imagePayload, setImagePayload] = useState<{
-    dataUrl: string;
-    mimeType: "image/webp" | "image/jpeg";
-  } | null>(null);
+  const [imageData, setImageData] = useState<CompressedImage | null>(null);
   const [customQuestions, setCustomQuestions] = useState<CustomQuestionDraft[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,19 +52,6 @@ export const ReportForm: React.FC<ReportFormProps> = ({
     lat: 37.4275,
     lng: -122.1697,
   };
-
-  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setError(null);
-    try {
-      const compressed = await compressImageFile(file);
-      setImagePayload(compressed);
-      setImagePreview(compressed.dataUrl);
-    } catch {
-      setError("Could not process image. Please choose a valid PNG, JPEG, or WebP file.");
-    }
-  }
 
   function handleUseGeolocation() {
     if (!navigator.geolocation) {
@@ -89,6 +76,7 @@ export const ReportForm: React.FC<ReportFormProps> = ({
     e.preventDefault();
     setError(null);
     setSubmitting(true);
+    onSubmittingChange(true);
     try {
       const coords = customCoords ?? { lat: activeZone.lat, lng: activeZone.lng };
       const validCustom =
@@ -105,8 +93,8 @@ export const ReportForm: React.FC<ReportFormProps> = ({
           lng: coords.lng,
         },
         event_timestamp: new Date(timestamp).toISOString(),
-        image_b64: imagePayload?.dataUrl ?? null,
-        image_mime_type: imagePayload?.mimeType ?? null,
+        image_b64: imageData?.dataUrl ?? null,
+        image_mime_type: imageData?.mimeType ?? null,
         custom_questions: validCustom,
       });
       onCreated(res);
@@ -115,6 +103,7 @@ export const ReportForm: React.FC<ReportFormProps> = ({
       setError(err instanceof Error ? err.message : "Failed to submit report.");
     } finally {
       setSubmitting(false);
+      onSubmittingChange(false);
     }
   }
 
@@ -228,31 +217,25 @@ export const ReportForm: React.FC<ReportFormProps> = ({
             />
           </div>
 
-          <div>
-            <label htmlFor="item-photo">
-              Photo {type === "lost" ? "(Optional)" : "(Blurred publicly for privacy)"}
-            </label>
-            <input
-              id="item-photo"
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              onChange={handleFileChange}
-            />
-            {imagePreview && (
-              <img
-                src={imagePreview}
-                alt="Compressed preview ready for upload"
-                style={{
-                  marginTop: "8px",
-                  width: "100%",
-                  maxHeight: "160px",
-                  objectFit: "cover",
-                  borderRadius: "8px",
-                  border: "1px solid var(--border-subtle)",
-                }}
-              />
-            )}
-          </div>
+          <FileUploadZone
+            label={`Photo ${type === "lost" ? "(Optional)" : "(Blurred publicly for privacy)"}`}
+            previewUrl={imageData?.dataUrl ?? null}
+            compressionStats={
+              imageData
+                ? {
+                    originalBytes: imageData.originalBytes,
+                    compressedBytes: imageData.compressedBytes,
+                    mimeType: imageData.mimeType,
+                  }
+                : null
+            }
+            onSelect={(compressed) => {
+              setError(null);
+              setImageData(compressed);
+            }}
+            onClear={() => setImageData(null)}
+            onError={(msg) => setError(msg)}
+          />
 
           {type === "found" && (
             <div
@@ -331,9 +314,9 @@ export const ReportForm: React.FC<ReportFormProps> = ({
             </div>
           )}
 
-          <button type="submit" className="btn btn-primary" disabled={submitting}>
-            {submitting ? "Running Intake & Detective Agents..." : "Submit Report"}
-          </button>
+          <StatefulButton type="submit" loading={submitting} loadingLabel="Running Agents...">
+            Submit Report
+          </StatefulButton>
         </form>
       </div>
     </div>
