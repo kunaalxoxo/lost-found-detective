@@ -48,6 +48,9 @@ def redact_match(match: MatchInternalRecord) -> MatchPublicDTO:
         score_breakdown=match.score_breakdown,
         reasoning_trace=match.reasoning_trace,
         status=match.status,
+        handoff_mode=match.handoff_mode,
+        handoff_details=match.handoff_details,
+        safe_zone=match.safe_zone,
         created_at=match.created_at,
     )
 

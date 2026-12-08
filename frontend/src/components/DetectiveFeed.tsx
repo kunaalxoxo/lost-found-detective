@@ -23,6 +23,7 @@ interface DetectiveFeedProps {
   onClaimFoundItem: (item: ItemPublic) => void;
   onStartVerification: (match: MatchPublic, mode?: "quiz" | "claim_pin") => void;
   onOpenFinderModal: (match: MatchPublic) => void;
+  onGoToHandoff: () => void;
 }
 
 function formatRelativeTime(iso: string): string {
@@ -44,6 +45,7 @@ export const DetectiveFeed: React.FC<DetectiveFeedProps> = ({
   onClaimFoundItem,
   onStartVerification,
   onOpenFinderModal,
+  onGoToHandoff,
 }) => {
   const [openCommentsFor, setOpenCommentsFor] = useState<string | null>(null);
   const [commentsByItem, setCommentsByItem] = useState<Record<string, SightingComment[]>>({});
@@ -229,22 +231,14 @@ export const DetectiveFeed: React.FC<DetectiveFeedProps> = ({
                         Review Appeal
                       </button>
                     )}
-                    {match.status === "verified" && isOwner && (
+                    {(match.status === "verified" || match.status === "recovered") && (
                       <button
                         type="button"
                         className="btn btn-primary"
-                        onClick={() => onStartVerification(match, "claim_pin")}
+                        onClick={onGoToHandoff}
                       >
-                        View Recovery PIN &amp; Map
-                      </button>
-                    )}
-                    {match.status === "verified" && isFinder && (
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        onClick={() => onOpenFinderModal(match)}
-                      >
-                        Confirm Handoff PIN
+                        <Package size={15} strokeWidth={1.5} aria-hidden="true" />
+                        Go to Pickup &amp; Delivery
                       </button>
                     )}
                     {(match.status === "candidate" || match.status === "verifying") &&

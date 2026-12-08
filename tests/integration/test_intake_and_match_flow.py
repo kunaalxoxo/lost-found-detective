@@ -161,3 +161,70 @@ def test_unrelated_items_at_same_location_and_time_produce_zero_matches(
     data = resp.json()
     assert data["matches_found"] == 0
     assert data["matches"] == []
+
+
+def test_active_only_hides_settled_and_direct_claim_items(client: TestClient) -> None:
+    now = datetime.now(UTC)
+    found_res = client.post(
+        "/api/items",
+        json={
+            "type": "found",
+            "title": "Blue Herschel Wallet",
+            "user_description": "Found navy Herschel cardholder with brass zip.",
+            "location": {"label": "Main Library Security Desk", "lat": 37.4275, "lng": -122.1697},
+            "event_timestamp": now.isoformat(),
+            "finder_question": "What card color is inside?",
+            "finder_answer": "Gold metallic debit card",
+        },
+    )
+    assert found_res.status_code == 201
+    found_item = found_res.json()["item"]
+
+    claim_resp = client.post(f"/api/items/{found_item['id']}/claim")
+    assert claim_resp.status_code == 201
+    claim_data = claim_resp.json()
+    match_id = claim_data["match"]["id"]
+    claimant_token = claim_data["claimant_token"]
+    shadow_lost_id = claim_data["match"]["lost_item_id"]
+
+    # Direct Claim shadow lost item is excluded when active_only=true
+    active_before = client.get("/api/items?active_only=true").json()
+    active_ids_before = {item["id"] for item in active_before}
+    assert shadow_lost_id not in active_ids_before
+    assert found_item["id"] in active_ids_before
+
+    # Pass verification so both items transition to 'verified'
+    questions = client.post(
+        f"/api/verifications/{match_id}/start",
+        headers={"X-Reporter-Token": claimant_token},
+    ).json()["questions"]
+    pass_resp = client.post(
+        f"/api/verifications/{match_id}/submit",
+        headers={"X-Reporter-Token": claimant_token},
+        json={
+            "answers": [
+                {
+                    "question_id": q["id"],
+                    "answer": (
+                        "Gold metallic debit card inside navy Herschel cardholder "
+                        "with brass zip"
+                    ),
+                }
+                for q in questions
+            ]
+        },
+    )
+    assert pass_resp.status_code == 200
+    assert pass_resp.json()["passed"] is True
+
+    # active_only=true excludes both the verified item and the Direct Claim shadow item
+    active_after = client.get("/api/items?active_only=true").json()
+    active_ids_after = {item["id"] for item in active_after}
+    assert found_item["id"] not in active_ids_after
+    assert shadow_lost_id not in active_ids_after
+
+    # Unfiltered GET /api/items still returns settled records for admin/audit callers
+    all_items = client.get("/api/items").json()
+    all_ids = {item["id"] for item in all_items}
+    assert found_item["id"] in all_ids
+    assert shadow_lost_id in all_ids

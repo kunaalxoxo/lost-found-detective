@@ -20,6 +20,7 @@ ItemCategory = Literal[
     "other",
 ]
 MatchStatus = Literal["candidate", "verifying", "verified", "rejected", "recovered"]
+HandoffMode = Literal["pickup", "delivery"]
 VerificationStatus = Literal["pending", "passed", "failed", "manual_review", "rejected"]
 NotificationEventType = Literal[
     "match_found",
@@ -28,6 +29,7 @@ NotificationEventType = Literal[
     "appeal_submitted",
     "appeal_rejected",
     "handoff_ready",
+    "handoff_updated",
     "item_recovered",
 ]
 
@@ -117,6 +119,17 @@ class ScoreBreakdown(BaseModel):
     hybrid_score: float = Field(ge=0.0, le=1.0)
 
 
+class SafeZone(BaseModel):
+    """Curated campus safe handoff zone with Google Maps link."""
+
+    name: str
+    address: str
+    lat: float
+    lng: float
+    maps_url: str
+    suggested_window: str
+
+
 class MatchPublicDTO(BaseModel):
     """Publicly safe match record."""
 
@@ -127,6 +140,9 @@ class MatchPublicDTO(BaseModel):
     score_breakdown: ScoreBreakdown
     reasoning_trace: str
     status: MatchStatus
+    handoff_mode: HandoffMode | None = None
+    handoff_details: str | None = None
+    safe_zone: SafeZone | None = None
     created_at: datetime
 
 
@@ -182,15 +198,11 @@ class VerificationSubmitRequest(BaseModel):
     answers: list[VerificationAnswerInput] = Field(min_length=3, max_length=3)
 
 
-class SafeZone(BaseModel):
-    """Curated campus safe handoff zone with Google Maps link."""
+class HandoffModeRequest(BaseModel):
+    """Pickup or direct delivery preference for a verified match."""
 
-    name: str
-    address: str
-    lat: float
-    lng: float
-    maps_url: str
-    suggested_window: str
+    mode: HandoffMode
+    note: str | None = Field(default=None, max_length=300)
 
 
 class VerificationSubmitResponse(BaseModel):

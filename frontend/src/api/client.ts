@@ -48,6 +48,9 @@ export interface MatchPublic {
   };
   reasoning_trace: string;
   status: "candidate" | "verifying" | "verified" | "rejected" | "recovered";
+  handoff_mode?: "pickup" | "delivery" | null;
+  handoff_details?: string | null;
+  safe_zone?: SafeZone | null;
   created_at: string;
 }
 
@@ -153,6 +156,7 @@ export const api = {
     zone?: string;
     category?: string;
     status?: string;
+    active_only?: boolean;
     q?: string;
   }) => {
     const qs = new URLSearchParams();
@@ -160,6 +164,7 @@ export const api = {
     if (params?.zone) qs.set("zone", params.zone);
     if (params?.category) qs.set("category", params.category);
     if (params?.status) qs.set("status", params.status);
+    if (params?.active_only) qs.set("active_only", "true");
     if (params?.q) qs.set("q", params.q);
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     return requestJson<ItemPublic[]>(`/api/items${suffix}`);
@@ -242,6 +247,20 @@ export const api = {
         body: JSON.stringify({ pin }),
       },
     ),
+  setHandoffMode: (
+    matchId: string,
+    token: string,
+    mode: "pickup" | "delivery",
+    note?: string,
+  ) =>
+    requestJson<MatchPublic>(`/api/verifications/${matchId}/handoff-mode`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Reporter-Token": token,
+      },
+      body: JSON.stringify({ mode, note: note?.trim() || null }),
+    }),
   listNotifications: (token: string) =>
     requestJson<NotificationItem[]>("/api/notifications", {
       headers: { "X-Reporter-Token": token },

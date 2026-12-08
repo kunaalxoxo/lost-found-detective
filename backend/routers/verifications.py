@@ -22,13 +22,15 @@ from backend.models.schemas import (
     ConfirmHandoffResponse,
     FinderDecisionRequest,
     FinderDecisionResponse,
+    HandoffModeRequest,
+    MatchPublicDTO,
     NotificationInternalRecord,
     VerificationInternalRecord,
     VerificationStartResponse,
     VerificationSubmitRequest,
     VerificationSubmitResponse,
 )
-from backend.services.firestore_repo import RepositoryProtocol
+from backend.services.firestore_repo import RepositoryProtocol, redact_match
 from backend.services.security import (
     generate_handoff_pin,
     hash_pin,
@@ -210,7 +212,18 @@ async def submit_verification(
         }
     )
     await repo.save_verification(updated)
-    await repo.save_match(match.model_copy(update={"status": "verified"}))
+    await repo.save_match(
+        match.model_copy(
+            update={
+                "status": "verified",
+                "handoff_mode": "pickup",
+                "safe_zone": recovery.safe_zone,
+                "handoff_details": (
+                    f"Pickup at {recovery.safe_zone.name} ({recovery.safe_zone.suggested_window})"
+                ),
+            }
+        )
+    )
     await repo.save_item(lost_item.model_copy(update={"status": "verified"}))
     await repo.save_item(found_item.model_copy(update={"status": "verified"}))
 
@@ -387,7 +400,18 @@ async def finder_decision(
             }
         )
     )
-    await repo.save_match(match.model_copy(update={"status": "verified"}))
+    await repo.save_match(
+        match.model_copy(
+            update={
+                "status": "verified",
+                "handoff_mode": "pickup",
+                "safe_zone": recovery.safe_zone,
+                "handoff_details": (
+                    f"Pickup at {recovery.safe_zone.name} ({recovery.safe_zone.suggested_window})"
+                ),
+            }
+        )
+    )
     await repo.save_item(lost_item.model_copy(update={"status": "verified"}))
     await repo.save_item(found_item.model_copy(update={"status": "verified"}))
 
@@ -550,3 +574,82 @@ async def confirm_handoff(
         status="recovered",
         message="Handoff confirmed. Both items marked as recovered.",
     )
+
+
+@router.post(
+    "/{match_id}/handoff-mode",
+    response_model=MatchPublicDTO,
+    dependencies=[Depends(enforce_rate_limit)],
+)
+async def set_handoff_mode(
+    match_id: str,
+    payload: HandoffModeRequest,
+    x_reporter_token: str | None = Header(default=None),
+    repo: RepositoryProtocol = Depends(get_repo),
+    settings: Settings = Depends(get_app_settings),
+) -> MatchPublicDTO:
+    """Allow verified owner or finder to select safe-zone pickup or campus delivery."""
+    match = await repo.get_match(match_id)
+    if not match:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Match not found.")
+
+    is_owner = bool(
+        x_reporter_token
+        and verify_reporter_token(x_reporter_token, match.lost_item_id, settings.hmac_secret)
+    )
+    is_finder = bool(
+        x_reporter_token
+        and verify_reporter_token(x_reporter_token, match.found_item_id, settings.hmac_secret)
+    )
+    if not (is_owner or is_finder):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Valid owner or finder X-Reporter-Token header is required.",
+        )
+    if match.status != "verified":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Handoff mode can only be updated on verified matches.",
+        )
+
+    verification = await repo.get_verification_by_match(match_id)
+    safe_zone = match.safe_zone or (verification.safe_zone if verification else None)
+    clean_note = sanitize_text(payload.note) if payload.note else None
+
+    if payload.mode == "pickup":
+        details = clean_note or (
+            f"Pickup at {safe_zone.name} ({safe_zone.suggested_window})"
+            if safe_zone
+            else "Pickup at campus safe zone"
+        )
+    else:
+        details = clean_note or "Direct campus delivery/meetup coordinated by participants."
+
+    updated_match = match.model_copy(
+        update={
+            "handoff_mode": payload.mode,
+            "handoff_details": details,
+            "safe_zone": safe_zone,
+        }
+    )
+    await repo.save_match(updated_match)
+
+    other_item_id = match.found_item_id if is_owner else match.lost_item_id
+    other_item = await repo.get_item(other_item_id)
+    if other_item and other_item.reporter_token_hash:
+        role_label = "Owner" if is_owner else "Finder"
+        mode_label = "Safe-Zone Pickup" if payload.mode == "pickup" else "Direct Delivery"
+        await repo.save_notification(
+            NotificationInternalRecord(
+                id=str(uuid4()),
+                recipient_token_hash=other_item.reporter_token_hash,
+                match_id=match_id,
+                event_type="handoff_updated",
+                title=f"Handoff Preference Updated ({mode_label})",
+                message=f"{role_label} selected {mode_label}: {details}",
+                maps_url=safe_zone.maps_url if (safe_zone and payload.mode == "pickup") else None,
+                created_at=datetime.now(UTC),
+            )
+        )
+
+    return redact_match(updated_match)

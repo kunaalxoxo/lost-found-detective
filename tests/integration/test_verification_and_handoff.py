@@ -231,3 +231,71 @@ def test_finder_can_reject_manual_review_appeal(client: TestClient) -> None:
     )
     assert reject_resp.status_code == 200
     assert reject_resp.json()["status"] == "rejected"
+
+
+def test_handoff_mode_pickup_and_delivery_flow(client: TestClient) -> None:
+    match_id, owner_token, finder_token = _create_matched_pair(client)
+    questions = client.post(
+        f"/api/verifications/{match_id}/start",
+        headers={"X-Reporter-Token": owner_token},
+    ).json()["questions"]
+
+    pass_resp = client.post(
+        f"/api/verifications/{match_id}/submit",
+        headers={"X-Reporter-Token": owner_token},
+        json={
+            "answers": [
+                {
+                    "question_id": q["id"],
+                    "answer": (
+                        "Black Sony WH1000XM5 headphones with red phoenix sticker "
+                        "and scratch on left earcup"
+                    ),
+                }
+                for q in questions
+            ]
+        },
+    )
+    assert pass_resp.status_code == 200
+    assert pass_resp.json()["passed"] is True
+
+    # Unauthorized token is rejected
+    unauth = client.post(
+        f"/api/verifications/{match_id}/handoff-mode",
+        headers={"X-Reporter-Token": "wrong-token"},
+        json={"mode": "delivery", "note": "Campus quad at 4 PM"},
+    )
+    assert unauth.status_code == 401
+
+    # Owner switches handoff to delivery / meetup with instructions
+    delivery_resp = client.post(
+        f"/api/verifications/{match_id}/handoff-mode",
+        headers={"X-Reporter-Token": owner_token},
+        json={
+            "mode": "delivery",
+            "note": "Please drop at Dorm B front desk after 5 PM.",
+        },
+    )
+    assert delivery_resp.status_code == 200
+    delivery_match = delivery_resp.json()
+    assert delivery_match["handoff_mode"] == "delivery"
+    assert delivery_match["handoff_details"] == "Please drop at Dorm B front desk after 5 PM."
+    assert delivery_match["safe_zone"] is not None
+
+    # Finder receives a handoff_updated notification
+    finder_notifs = client.get(
+        "/api/notifications",
+        headers={"X-Reporter-Token": finder_token},
+    ).json()
+    assert any(n["event_type"] == "handoff_updated" for n in finder_notifs)
+
+    # Finder can switch back to Safe Zone pickup
+    pickup_resp = client.post(
+        f"/api/verifications/{match_id}/handoff-mode",
+        headers={"X-Reporter-Token": finder_token},
+        json={"mode": "pickup", "note": None},
+    )
+    assert pickup_resp.status_code == 200
+    pickup_match = pickup_resp.json()
+    assert pickup_match["handoff_mode"] == "pickup"
+    assert pickup_match["handoff_details"].startswith("Pickup at")

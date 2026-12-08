@@ -63,6 +63,7 @@ async def list_items(
     zone: str | None = Query(default=None),
     category: str | None = Query(default=None),
     item_status: str | None = Query(default=None, alias="status"),
+    active_only: bool = Query(default=False),
     q: str | None = Query(default=None, max_length=200),
     repo: RepositoryProtocol = Depends(get_repo),
     orchestrator: DetectiveOrchestrator = Depends(get_orchestrator),
@@ -72,6 +73,14 @@ async def list_items(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid item type.")
 
     records = await repo.list_items(item_type=item_type)
+
+    if active_only:
+        records = [
+            r
+            for r in records
+            if r.status not in ("verified", "recovered")
+            and not r.title.startswith("Direct Claim:")
+        ]
 
     if zone:
         zone_lower = zone.strip().lower()
