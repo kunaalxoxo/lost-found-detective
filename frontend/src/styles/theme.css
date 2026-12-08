@@ -1285,23 +1285,23 @@ textarea:focus {
 
 .footer-wordmark-glow {
   position: absolute;
-  inset: 0;
-  padding: 28px 0 20px;
+  inset: -64px;
+  padding: 92px 64px 84px;
   display: block;
   pointer-events: none;
   color: var(--accent-red-bright);
   text-shadow:
-    0 0 24px rgba(185, 43, 28, 0.55),
-    0 0 52px rgba(224, 72, 54, 0.35);
+    0 0 18px rgba(185, 43, 28, 0.52),
+    0 0 38px rgba(224, 72, 54, 0.32);
   opacity: 0;
   -webkit-mask-image: radial-gradient(
-    220px circle at var(--mx, -500px) var(--my, -500px),
+    220px circle at calc(var(--mx, -500px) + 64px) calc(var(--my, -500px) + 64px),
     rgba(0, 0, 0, 1) 0%,
     rgba(0, 0, 0, 0.55) 45%,
     transparent 75%
   );
   mask-image: radial-gradient(
-    220px circle at var(--mx, -500px) var(--my, -500px),
+    220px circle at calc(var(--mx, -500px) + 64px) calc(var(--my, -500px) + 64px),
     rgba(0, 0, 0, 1) 0%,
     rgba(0, 0, 0, 0.55) 45%,
     transparent 75%
