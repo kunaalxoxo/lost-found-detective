@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { CheckCircle2, X } from "lucide-react";
 import { api } from "../api/client";
+import { useModalFocusTrap } from "../utils/useModalFocusTrap";
 
 interface RecoveryCardProps {
   matchId: string;
@@ -24,10 +25,12 @@ export const RecoveryCard: React.FC<RecoveryCardProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
 
+  useModalFocusTrap(panelRef, closeBtnRef, onClose);
+
   useEffect(() => {
-    closeBtnRef.current?.focus();
     let active = true;
     if (matchStatus === "verifying") {
       api
@@ -41,15 +44,10 @@ export const RecoveryCard: React.FC<RecoveryCardProps> = ({
           // fallback: user can still inspect alerts
         });
     }
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKeyDown);
     return () => {
       active = false;
-      window.removeEventListener("keydown", onKeyDown);
     };
-  }, [matchId, matchStatus, finderToken, idToken, onClose]);
+  }, [matchId, matchStatus, finderToken, idToken]);
 
   async function handleConfirm(e: React.FormEvent) {
     e.preventDefault();
@@ -89,7 +87,7 @@ export const RecoveryCard: React.FC<RecoveryCardProps> = ({
       aria-modal="true"
       aria-labelledby="handoff-modal-title"
     >
-      <div className="modal-panel">
+      <div ref={panelRef} className="modal-panel">
         <div className="row-between">
           <h2 id="handoff-modal-title" style={{ margin: 0, fontSize: "17px" }}>
             {isReviewMode ? "Finder Manual Review" : "Confirm Handoff PIN"}

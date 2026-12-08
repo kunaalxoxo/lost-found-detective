@@ -277,6 +277,34 @@ class FirestoreRepository:
         docs = [SightingCommentDTO.model_validate(doc.to_dict()) async for doc in query.stream()]
         return sorted(docs, key=lambda x: x.created_at)
 
+    @staticmethod
+    def _is_prelaunch_test_item(doc_id: str, data: dict[str, object], cutoff) -> bool:
+        from datetime import UTC, datetime
+
+        if bool(data.get("is_demo", False)) or doc_id.startswith("demo-"):
+            return True
+        title = str(data.get("title", ""))
+        if title.startswith("Direct Claim: Found 14-inch") or "john jacobs" in title.lower():
+            return True
+        created_raw = data.get("created_at")
+        if not isinstance(created_raw, str):
+            return False
+        try:
+            created_at = datetime.fromisoformat(created_raw)
+        except ValueError:
+            return False
+        if created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=UTC)
+        return created_at < cutoff
+
+    async def _delete_where(self, collection: str, predicate) -> list[str]:
+        deleted_ids: list[str] = []
+        async for doc in self._client.collection(collection).stream():
+            if predicate(doc.id, doc.to_dict() or {}):
+                deleted_ids.append(doc.id)
+                await doc.reference.delete()
+        return deleted_ids
+
     async def cleanup_prelaunch_test_data(self) -> None:
         """One-time Firestore cleanup removing seeded demo items and prelaunch QA items."""
         marker_ref = self._client.collection("_meta").document("cleanup_demo_and_test_v3")
@@ -287,58 +315,29 @@ class FirestoreRepository:
         from datetime import UTC, datetime
 
         cutoff = datetime(2026, 12, 8, 10, 45, 0, tzinfo=UTC)
-        removed_item_ids: set[str] = set()
-
-        async for doc in self._client.collection("items").stream():
-            data = doc.to_dict() or {}
-            is_demo = bool(data.get("is_demo", False)) or doc.id.startswith("demo-")
-            title = str(data.get("title", ""))
-            created_raw = data.get("created_at")
-            try:
-                created_at = (
-                    datetime.fromisoformat(created_raw)
-                    if isinstance(created_raw, str)
-                    else cutoff
-                )
-                if created_at.tzinfo is None:
-                    created_at = created_at.replace(tzinfo=UTC)
-            except Exception:
-                created_at = cutoff
-
-            is_test_upload = is_demo or (
-                created_at < cutoff
-                or title.startswith("Direct Claim: Found 14-inch")
-                or "john jacobs" in title.lower()
+        removed_items = set(
+            await self._delete_where(
+                "items", lambda did, d: self._is_prelaunch_test_item(did, d, cutoff)
             )
-            if is_test_upload:
-                removed_item_ids.add(doc.id)
-                await doc.reference.delete()
-
-        removed_match_ids: set[str] = set()
-        async for doc in self._client.collection("matches").stream():
-            data = doc.to_dict() or {}
-            if (
-                doc.id.startswith("demo-")
-                or data.get("lost_item_id") in removed_item_ids
-                or data.get("found_item_id") in removed_item_ids
-            ):
-                removed_match_ids.add(doc.id)
-                await doc.reference.delete()
-
-        async for doc in self._client.collection("verifications").stream():
-            data = doc.to_dict() or {}
-            if data.get("match_id") in removed_match_ids:
-                await doc.reference.delete()
-
-        async for doc in self._client.collection("notifications").stream():
-            data = doc.to_dict() or {}
-            if doc.id.startswith("demo-") or data.get("match_id") in removed_match_ids:
-                await doc.reference.delete()
-
-        if removed_item_ids:
-            async for doc in self._client.collection("comments").stream():
-                data = doc.to_dict() or {}
-                if data.get("item_id") in removed_item_ids:
-                    await doc.reference.delete()
+        )
+        removed_matches = set(
+            await self._delete_where(
+                "matches",
+                lambda did, d: (
+                    did.startswith("demo-")
+                    or d.get("lost_item_id") in removed_items
+                    or d.get("found_item_id") in removed_items
+                ),
+            )
+        )
+        await self._delete_where(
+            "verifications", lambda _did, d: d.get("match_id") in removed_matches
+        )
+        await self._delete_where(
+            "notifications",
+            lambda did, d: did.startswith("demo-") or d.get("match_id") in removed_matches,
+        )
+        if removed_items:
+            await self._delete_where("comments", lambda _did, d: d.get("item_id") in removed_items)
 
         await marker_ref.set({"cleaned_at": datetime.now(UTC).isoformat()})

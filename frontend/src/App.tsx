@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { motion, MotionConfig } from "motion/react";
+import { MotionConfig } from "motion/react";
 import type { Auth, User } from "firebase/auth";
-import { ArrowDown, LogOut, Plus, RefreshCw, ShieldCheck, X } from "lucide-react";
+import { RefreshCw, X } from "lucide-react";
 import {
   api,
   DemoPersona,
@@ -13,13 +13,15 @@ import {
   VerificationSubmitResponse,
 } from "./api/client";
 import { DetectiveFeed } from "./components/DetectiveFeed";
+import { FilterControlDeck, SubmittedReport } from "./components/FilterControlDeck";
+import { HeroSection } from "./components/HeroSection";
 import { NotificationTray } from "./components/NotificationTray";
 import { RecoveryCard } from "./components/RecoveryCard";
 import { ReportForm } from "./components/ReportForm";
+import { SiteFooter } from "./components/SiteFooter";
+import { NavTab, SiteHeader } from "./components/SiteHeader";
 import { VerificationModal } from "./components/VerificationModal";
 import { MultiStepLoader } from "./components/ui/MultiStepLoader";
-import { SearchBar } from "./components/ui/SearchBar";
-import CircularText from "./components/ui/CircularText";
 import {
   getFirebaseIdToken,
   initFirebaseAuth,
@@ -28,24 +30,8 @@ import {
   subscribeAuthState,
 } from "./utils/firebaseAuth";
 
-interface SubmittedReport {
-  label: string;
-  type: "lost" | "found";
-  itemId: string;
-  token: string;
-}
-
-type NavTab = "found" | "lost" | "matches" | "alerts";
-
 const STORAGE_KEY = "lfd_submitted_reports";
 const PINS_STORAGE_KEY = "lfd_match_pins";
-const CATEGORIES = ["", "electronics", "wallet", "keys", "bag", "accessory", "other"];
-const STATUS_FILTERS = [
-  { value: "", label: "All" },
-  { value: "open", label: "Open" },
-  { value: "matched", label: "Matched" },
-  { value: "recovered", label: "Recovered" },
-];
 
 function loadSubmittedReports(): SubmittedReport[] {
   try {
@@ -120,17 +106,14 @@ export default function App() {
     tokenByItemId[rep.itemId] = rep.token;
   }
   const selectedCustom = activePersonaKey.startsWith("custom:")
-    ? submittedReports.find((r) => `custom:${r.itemId}` === activePersonaKey) ?? null
+    ? (submittedReports.find((r) => `custom:${r.itemId}` === activePersonaKey) ?? null)
     : null;
-
   const activeToken = selectedCustom
     ? selectedCustom.token
     : (personas[activePersonaKey]?.reporter_token ?? null);
-
   const activeItemId = selectedCustom
     ? selectedCustom.itemId
     : (personas[activePersonaKey]?.item_id ?? null);
-
   if (activeItemId && activeToken && !tokenByItemId[activeItemId]) {
     tokenByItemId[activeItemId] = activeToken;
   }
@@ -204,41 +187,6 @@ export default function App() {
     setMatches(matchList);
   }, []);
 
-  useEffect(() => {
-    function onScroll() {
-      const y = window.scrollY;
-      setScrolled((prev) => (prev ? y > 24 : y > 64));
-    }
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-
-  useEffect(() => {
-    Promise.all([api.getSafeZones(), api.getDemoPersonas(), api.getHealth()])
-      .then(([zones, demo, health]) => {
-        setSafeZones(zones);
-        setPersonas(demo);
-        setStorageBackend(health.storage_backend);
-      })
-      .catch(() => {
-        // handled cleanly
-      });
-    void refreshCoreData();
-
-    let unsubscribe: (() => void) | undefined;
-    void initFirebaseAuth().then(({ enabled, auth }) => {
-      setGoogleAuthEnabled(enabled);
-      setFirebaseAuth(auth);
-      if (auth) {
-        unsubscribe = subscribeAuthState(auth, (user) => setGoogleUser(user));
-      }
-    });
-    return () => {
-      unsubscribe?.();
-    };
-  }, [refreshCoreData]);
-
   const refreshNotifications = useCallback(async () => {
     const tokens = Array.from(
       new Set([activeToken, ...submittedReports.map((r) => r.token)].filter(Boolean) as string[]),
@@ -260,18 +208,50 @@ export default function App() {
           : [await api.listNotifications(null, googleIdToken).catch(() => [] as NotificationItem[])];
       const byId = new Map<string, NotificationItem>();
       for (const batch of results) {
-        for (const n of batch) {
-          byId.set(n.id, n);
-        }
+        for (const n of batch) byId.set(n.id, n);
       }
-      const merged = Array.from(byId.values()).sort(
-        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+      setNotifications(
+        Array.from(byId.values()).sort(
+          (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+        ),
       );
-      setNotifications(merged);
     } catch {
       // handled cleanly
     }
   }, [activeToken, submittedReports, googleIdToken]);
+
+  useEffect(() => {
+    function onScroll() {
+      const y = window.scrollY;
+      setScrolled((prev) => (prev ? y > 24 : y > 64));
+    }
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    Promise.all([api.getSafeZones(), api.getDemoPersonas(), api.getHealth()])
+      .then(([zones, demo, health]) => {
+        setSafeZones(zones);
+        setPersonas(demo);
+        setStorageBackend(health.storage_backend);
+      })
+      .catch(() => {});
+    void refreshCoreData();
+
+    let unsubscribe: (() => void) | undefined;
+    void initFirebaseAuth().then(({ enabled, auth }) => {
+      setGoogleAuthEnabled(enabled);
+      setFirebaseAuth(auth);
+      if (auth) {
+        unsubscribe = subscribeAuthState(auth, (user) => setGoogleUser(user));
+      }
+    });
+    return () => {
+      unsubscribe?.();
+    };
+  }, [refreshCoreData]);
 
   useEffect(() => {
     let cancelled = false;
@@ -297,7 +277,6 @@ export default function App() {
     };
   }, [googleUser]);
 
-  // Auto-refresh feed & appeals across sessions on focus or gentle 10s interval
   useEffect(() => {
     function handleRefresh() {
       void refreshCoreData();
@@ -312,9 +291,7 @@ export default function App() {
     }
     window.addEventListener("focus", handleRefresh);
     const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") {
-        handleRefresh();
-      }
+      if (document.visibilityState === "visible") handleRefresh();
     }, 10000);
     return () => {
       window.removeEventListener("focus", handleRefresh);
@@ -359,7 +336,6 @@ export default function App() {
   }
 
   async function handleClaimFoundItem(item: ItemPublic) {
-    // Reuse an existing active claim from this browser instead of creating duplicate Direct Claims
     for (const report of submittedReports) {
       if (report.type !== "lost") continue;
       const existing = matches.find(
@@ -431,243 +407,50 @@ export default function App() {
     }
   }
 
+  const sectionMeta =
+    activeTab === "found"
+      ? { title: "Found Items", bracket: "On Record", sub: "Blurred previews protect private ownership traits" }
+      : activeTab === "lost"
+        ? { title: "Lost Reports", bracket: "Sightings", sub: "Post sighting tips to help locate lost items" }
+        : { title: "AI Detective", bracket: "Matches", sub: "Hybrid vector, geo-decay, and causal timestamp ranking" };
+
   return (
     <MotionConfig reducedMotion="user">
       <a className="skip-link" href="#main-content">
         Skip to main content
       </a>
 
-      <header className={`studio-header ${scrolled ? "is-scrolled" : ""}`}>
-        <div className="header-shell">
-          <div className="header-inner">
-            <button
-              type="button"
-              className="brand-link"
-              onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-            >
-              <span className="brand-wordmark">SCOUT&reg;</span>
-              <span className="bracket">AI Lost &amp; Found</span>
-            </button>
+      <SiteHeader
+        scrolled={scrolled}
+        activeTab={activeTab}
+        foundCount={foundCount}
+        lostCount={lostCount}
+        matchCount={activeMatches.length}
+        unreadCount={unreadCount}
+        googleUser={googleUser}
+        googleAuthEnabled={googleAuthEnabled}
+        onSelectTab={(tab) => {
+          setActiveTab(tab);
+          workspaceRef.current?.scrollIntoView({ behavior: "smooth" });
+        }}
+        onOpenReport={setReportModalType}
+        onSignIn={() => {
+          if (!googleAuthEnabled || !firebaseAuth) {
+            setStatusBanner("Google Sign-In is not configured yet (set VITE_FIREBASE_* env vars).");
+            return;
+          }
+          void signInWithGoogle(firebaseAuth).catch((err) => {
+            setStatusBanner(err instanceof Error ? err.message : "Google Sign-In failed.");
+          });
+        }}
+        onSignOut={() => {
+          if (firebaseAuth) void signOutGoogle(firebaseAuth);
+        }}
+      />
 
-            <nav className="studio-nav" aria-label="Primary Sections">
-              {(
-                [
-                  { id: "found", label: "Found", count: foundCount },
-                  { id: "lost", label: "Lost", count: lostCount },
-                  { id: "matches", label: "Matches", count: activeMatches.length },
-                  {
-                    id: "alerts",
-                    label: "Alerts",
-                    count: unreadCount,
-                    isAlert: unreadCount > 0,
-                  },
-                ] as const
-              ).map((tab) => {
-                const isActive = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    className="nav-tab"
-                    aria-current={isActive ? "page" : undefined}
-                    onClick={() => {
-                      setActiveTab(tab.id);
-                      workspaceRef.current?.scrollIntoView({ behavior: "smooth" });
-                    }}
-                  >
-                    {tab.label}
-                    <span
-                      className={`nav-count ${"isAlert" in tab && tab.isAlert ? "nav-count-alert" : ""}`}
-                    >
-                      ({tab.count})
-                    </span>
-                    {isActive && (
-                      <motion.span
-                        layoutId="nav-active-underline"
-                        className="nav-active-underline"
-                        transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
-
-            <div className="header-actions">
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => setReportModalType("found")}
-              >
-                <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
-                Found
-              </button>
-              <button
-                type="button"
-                className="btn btn-outline"
-                onClick={() => setReportModalType("lost")}
-              >
-                <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
-                Lost
-              </button>
-
-              {googleUser ? (
-                <div className="row-wrap" style={{ gap: "6px" }}>
-                  <span className="auth-user-pill">
-                    {googleUser.photoURL && (
-                      <img
-                        src={googleUser.photoURL}
-                        alt=""
-                        className="auth-avatar"
-                        referrerPolicy="no-referrer"
-                      />
-                    )}
-                    <span>{googleUser.displayName ?? googleUser.email ?? "Signed in"}</span>
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn-outline"
-                    onClick={() => {
-                      if (firebaseAuth) void signOutGoogle(firebaseAuth);
-                    }}
-                    aria-label="Sign out of Google"
-                  >
-                    <LogOut size={13} strokeWidth={1.5} aria-hidden="true" />
-                    Out
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  className="btn btn-outline auth-btn"
-                  aria-disabled={!googleAuthEnabled}
-                  title={
-                    googleAuthEnabled
-                      ? "Sign in with your Google account"
-                      : "Google Sign-In unavailable: configure VITE_FIREBASE_* env vars"
-                  }
-                  onClick={() => {
-                    if (!googleAuthEnabled || !firebaseAuth) {
-                      setStatusBanner(
-                        "Google Sign-In is not configured yet (set VITE_FIREBASE_* env vars).",
-                      );
-                      return;
-                    }
-                    void signInWithGoogle(firebaseAuth).catch((err) => {
-                      setStatusBanner(
-                        err instanceof Error ? err.message : "Google Sign-In failed.",
-                      );
-                    });
-                  }}
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
-                    <path
-                      fill="#4285F4"
-                      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-                    />
-                    <path
-                      fill="#34A853"
-                      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
-                    />
-                    <path
-                      fill="#FBBC05"
-                      d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
-                    />
-                    <path
-                      fill="#EA4335"
-                      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.91 6.72-4.91Z"
-                    />
-                  </svg>
-                  Continue with Google
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      </header>
-
-      <section className="hero-band" aria-label="Overview">
-        <div className="hero-inner">
-          <div className="hero-top-meta">
-            <span className="bracket">Autonomous Recovery</span>
-            <span>Google GenAI / ADK / Firestore</span>
-          </div>
-
-          <div className="hero-headline-wrap">
-            <h1 className="hero-headline">
-              Not Here
-              <br />
-              <span className="hero-inline-pill">
-                <ShieldCheck size={13} strokeWidth={1.75} aria-hidden="true" />
-                Scout
-              </span>
-              To Lose
-              <br />
-              What&apos;s <span className="hero-bracket">Yours</span>
-            </h1>
-          </div>
-
-          <div className="hero-bottom-stamp">
-            <CircularText
-              text="SCOUT ✦ AI LOST & FOUND ✦ SCROLL DOWN ✦ "
-              onHover="speedUp"
-              direction="clockwise"
-              spinDuration={18}
-              size={136}
-              fontSize={10.5}
-              fontWeight={700}
-              color="#111111"
-              ring
-              ringColor="#b92b1c"
-              draggable
-              hoverTilt={16}
-              className="mono"
-            >
-              <button
-                type="button"
-                className="hero-stamp-btn"
-                aria-label="Scroll to live feed"
-                onClick={() => workspaceRef.current?.scrollIntoView({ behavior: "smooth" })}
-              >
-                <ArrowDown size={18} strokeWidth={1.75} aria-hidden="true" />
-              </button>
-            </CircularText>
-          </div>
-        </div>
-      </section>
-
-      <section className="dark-band" aria-label="How Scout Works">
-        <div className="dark-band-inner">
-          <div className="dark-step">
-            <div className="dark-step-num">[ 01 INTAKE VISION ]</div>
-            <h2 className="dark-step-title">Privacy-First Analysis</h2>
-            <p className="dark-step-desc">
-              Found photos are Gaussian-blurred publicly while private clues stay redacted.
-            </p>
-          </div>
-          <div className="dark-step">
-            <div className="dark-step-num">[ 02 EMBEDDING 2 ]</div>
-            <h2 className="dark-step-title">Semantic Vector Gate</h2>
-            <p className="dark-step-desc">
-              Multimodal embeddings filter unrelated items even at identical locations.
-            </p>
-          </div>
-          <div className="dark-step">
-            <div className="dark-step-num">[ 03 VERIFICATION ]</div>
-            <h2 className="dark-step-title">3-Question Challenge</h2>
-            <p className="dark-step-desc">
-              Human-memorable questions and manual review appeals verify rightful owners.
-            </p>
-          </div>
-          <div className="dark-step">
-            <div className="dark-step-num">[ 04 SAFE HANDOFF ]</div>
-            <h2 className="dark-step-title">6-Digit PIN Pickup</h2>
-            <p className="dark-step-desc">
-              Grounded campus safe zones with Google Maps links and one-time PIN confirmation.
-            </p>
-          </div>
-        </div>
-      </section>
+      <HeroSection
+        onScrollToWorkspace={() => workspaceRef.current?.scrollIntoView({ behavior: "smooth" })}
+      />
 
       <main id="main-content" ref={workspaceRef} className="workspace-wrap">
         {storageBackend === "memory" && (
@@ -707,101 +490,21 @@ export default function App() {
           </div>
         )}
 
-        <section className="control-deck" aria-label="Search, Filters, and Active Session">
-          <div className="deck-top">
-            <SearchBar value={searchQuery} onChange={setSearchQuery} />
-
-            <select
-              aria-label="Filter by campus zone"
-              value={zoneFilter}
-              onChange={(e) => setZoneFilter(e.target.value)}
-            >
-              <option value="">All Campus Zones</option>
-              {safeZones.map((z) => (
-                <option key={z.name} value={z.name}>
-                  {z.name}
-                </option>
-              ))}
-            </select>
-
-            <div className="filter-group" role="group" aria-label="Filter by status">
-              {STATUS_FILTERS.map((sf) => {
-                const isSelected = statusFilter === sf.value;
-                return (
-                  <span key={sf.value || "all"} className="status-pill-wrap">
-                    {isSelected && (
-                      <motion.span
-                        layoutId="status-active-pill"
-                        className="status-pill-bg"
-                        transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                      />
-                    )}
-                    <button
-                      type="button"
-                      className="pill-btn"
-                      aria-pressed={isSelected}
-                      onClick={() => setStatusFilter(sf.value)}
-                    >
-                      {sf.label}
-                    </button>
-                  </span>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="deck-bottom">
-            <div className="filter-group" role="group" aria-label="Filter by category">
-              <span className="bracket" style={{ marginRight: "4px" }}>
-                Category
-              </span>
-              {CATEGORIES.map((c) => (
-                <button
-                  key={c || "all"}
-                  type="button"
-                  className="pill-btn"
-                  aria-pressed={categoryFilter === c}
-                  onClick={() => setCategoryFilter(c)}
-                >
-                  {c ? c : "All"}
-                </button>
-              ))}
-            </div>
-
-            {(Object.keys(personas).length > 0 || submittedReports.length > 0) && (
-              <div className="filter-group" role="group" aria-label="Active Session">
-                <span className="bracket" style={{ marginRight: "4px" }}>
-                  Session
-                </span>
-                {Object.entries(personas).map(([key, persona]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    className="pill-btn"
-                    aria-pressed={activePersonaKey === key}
-                    onClick={() => setActivePersonaKey(key)}
-                  >
-                    {persona.label}
-                  </button>
-                ))}
-                {submittedReports.map((report) => {
-                  const key = `custom:${report.itemId}`;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      className="pill-btn"
-                      aria-pressed={activePersonaKey === key}
-                      onClick={() => setActivePersonaKey(key)}
-                    >
-                      {report.label}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </section>
+        <FilterControlDeck
+          searchQuery={searchQuery}
+          zoneFilter={zoneFilter}
+          statusFilter={statusFilter}
+          categoryFilter={categoryFilter}
+          safeZones={safeZones}
+          personas={personas}
+          submittedReports={submittedReports}
+          activePersonaKey={activePersonaKey}
+          onSearchChange={setSearchQuery}
+          onZoneChange={setZoneFilter}
+          onStatusChange={setStatusFilter}
+          onCategoryChange={setCategoryFilter}
+          onSelectPersona={setActivePersonaKey}
+        />
 
         {activeTab === "alerts" ? (
           <NotificationTray notifications={notifications} onMarkRead={handleMarkRead} />
@@ -810,29 +513,11 @@ export default function App() {
             <div className="section-heading-row">
               <div>
                 <h2 className="section-heading">
-                  {activeTab === "found" ? (
-                    <>
-                      Found Items <span className="hero-bracket">On Record</span>
-                    </>
-                  ) : activeTab === "lost" ? (
-                    <>
-                      Lost Reports <span className="hero-bracket">Sightings</span>
-                    </>
-                  ) : (
-                    <>
-                      AI Detective <span className="hero-bracket">Matches</span>
-                    </>
-                  )}
+                  {sectionMeta.title} <span className="hero-bracket">{sectionMeta.bracket}</span>
                 </h2>
               </div>
               <div className="row-wrap">
-                <p className="section-sub">
-                  {activeTab === "found"
-                    ? "Blurred previews protect private ownership traits"
-                    : activeTab === "lost"
-                      ? "Post sighting tips to help locate lost items"
-                      : "Hybrid vector, geo-decay, and causal timestamp ranking"}
-                </p>
+                <p className="section-sub">{sectionMeta.sub}</p>
                 <button
                   type="button"
                   className="pill-btn"
@@ -878,9 +563,7 @@ export default function App() {
                   finderToken: finderToken ?? tokenByItemId[match.found_item_id] ?? null,
                 })
               }
-              onPinIssued={(matchId, pin) => {
-                saveMatchPin(matchId, pin);
-              }}
+              onPinIssued={saveMatchPin}
               onHandoffConfirmed={(msg) => {
                 setStatusBanner(msg);
                 setLastPin(null);
@@ -893,50 +576,7 @@ export default function App() {
         )}
       </main>
 
-      <footer className="studio-footer">
-        <div className="footer-grid">
-          <div>
-            <p className="footer-col-title">Scout Platform</p>
-            <p style={{ margin: 0, maxWidth: "360px" }}>
-              Autonomous multi-agent lost and found recovery built with Google GenAI, Google ADK,
-              Cloud Firestore, and Firebase Auth.
-            </p>
-          </div>
-          <div>
-            <p className="footer-col-title">Safe Zones</p>
-            <div className="stack-sm" style={{ gap: "4px" }}>
-              <span>Main Library Security Desk</span>
-              <span>Student Union Hub</span>
-              <span>Engineering Quad Desk</span>
-              <span>Campus Athletics Desk</span>
-            </div>
-          </div>
-          <div>
-            <p className="footer-col-title">Architecture</p>
-            <div className="stack-sm" style={{ gap: "4px" }}>
-              <span>FastAPI + Pydantic v2</span>
-              <span>React 18 + Motion</span>
-              <span>WCAG 2.1 AA Compliant</span>
-            </div>
-          </div>
-        </div>
-        <div
-          className="footer-giant-wordmark"
-          aria-hidden="true"
-          onMouseMove={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect();
-            e.currentTarget.style.setProperty("--mx", `${e.clientX - rect.left}px`);
-            e.currentTarget.style.setProperty("--my", `${e.clientY - rect.top}px`);
-            e.currentTarget.dataset.hovered = "true";
-          }}
-          onMouseLeave={(e) => {
-            delete e.currentTarget.dataset.hovered;
-          }}
-        >
-          <span className="footer-wordmark-base">SCOUT</span>
-          <span className="footer-wordmark-glow">SCOUT</span>
-        </div>
-      </footer>
+      <SiteFooter />
 
       {reportModalType && (
         <ReportForm
@@ -966,9 +606,7 @@ export default function App() {
           onClose={() => setVerifyState(null)}
           onPassed={handleVerificationPassed}
           onAppealed={() => {
-            setStatusBanner(
-              "Manual review appeal sent to the finder for approval.",
-            );
+            setStatusBanner("Manual review appeal sent to the finder for approval.");
             void refreshCoreData();
           }}
         />
@@ -983,9 +621,7 @@ export default function App() {
           onClose={() => setFinderModalState(null)}
           onUpdated={(msg, approved) => {
             setStatusBanner(msg);
-            if (approved) {
-              setActiveTab("matches");
-            }
+            if (approved) setActiveTab("matches");
             void refreshCoreData();
             void fetchFilteredItems(activeTab, searchQuery, zoneFilter, categoryFilter, statusFilter);
             void refreshNotifications();

@@ -22,6 +22,8 @@ def test_health_and_security_headers(client: TestClient) -> None:
     assert body["storage_backend"] == "memory"
     assert resp.headers["X-Content-Type-Options"] == "nosniff"
     assert resp.headers["X-Frame-Options"] == "DENY"
+    assert resp.headers["Permissions-Policy"] == "geolocation=(self), camera=(), microphone=()"
+    assert resp.headers["Cross-Origin-Opener-Policy"] == "same-origin-allow-popups"
 
 
 def test_public_config_reads_runtime_firebase_env(
@@ -113,3 +115,52 @@ def test_rate_limiter_returns_429_when_exceeded() -> None:
         assert tc.post("/api/items", json=payload).status_code == 201
         r3 = tc.post("/api/items", json=payload)
         assert r3.status_code == 429
+
+
+def test_match_404_and_otp_per_match_brute_force_rate_limit(client: TestClient) -> None:
+    assert client.get("/api/matches/non-existent-id").status_code == 404
+
+    now = datetime.now(UTC)
+    found_res = client.post(
+        "/api/items",
+        json={
+            "type": "found",
+            "title": "Green Hydro Flask",
+            "user_description": "Found dark green Hydro Flask bottle at Engineering Quad.",
+            "location": {"label": "Engineering Quad Front Desk", "lat": 37.4292, "lng": -122.1731},
+            "event_timestamp": now.isoformat(),
+            "finder_question": "What sticker is on the side?",
+            "finder_answer": "Blue wave decal",
+        },
+    ).json()
+    claim = client.post(f"/api/items/{found_res['item']['id']}/claim").json()
+    match_id = claim["match"]["id"]
+    token = claim["claimant_token"]
+    questions = client.post(
+        f"/api/verifications/{match_id}/start",
+        headers={"X-Reporter-Token": token},
+    ).json()["questions"]
+    pass_resp = client.post(
+        f"/api/verifications/{match_id}/submit",
+        headers={"X-Reporter-Token": token},
+        json={
+            "answers": [
+                {"question_id": q["id"], "answer": "Blue wave decal on dark green bottle"}
+                for q in questions
+            ]
+        },
+    ).json()
+    wrong_pin = "000000" if pass_resp["handoff_pin"] != "000000" else "111111"
+
+    for _ in range(5):
+        attempt = client.post(
+            f"/api/verifications/{match_id}/confirm-handoff",
+            json={"pin": wrong_pin},
+        )
+        assert attempt.status_code == 403
+
+    locked = client.post(
+        f"/api/verifications/{match_id}/confirm-handoff",
+        json={"pin": wrong_pin},
+    )
+    assert locked.status_code == 429

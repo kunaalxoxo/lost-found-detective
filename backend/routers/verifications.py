@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from backend.agents.orchestrator import DetectiveOrchestrator
 from backend.config import Settings
 from backend.dependencies import (
+    enforce_otp_rate_limit,
     enforce_rate_limit,
     get_app_settings,
     get_orchestrator,
@@ -72,6 +73,96 @@ async def _require_owner_auth(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Valid lost-item X-Reporter-Token or Google account authorization is required.",
     )
+
+
+async def _require_finder_auth(
+    match: MatchInternalRecord,
+    x_reporter_token: str | None,
+    authorization: str | None,
+    found_item,
+    settings: Settings,
+) -> None:
+    """Verify finder access via X-Reporter-Token or verified Google email."""
+    has_token = bool(
+        x_reporter_token
+        and verify_reporter_token(x_reporter_token, match.found_item_id, settings.hmac_secret)
+    )
+    verified_email = verify_firebase_bearer_token(authorization)
+    has_google = bool(
+        verified_email and (found_item.contact_channel or "").strip().lower() == verified_email
+    )
+    if not (has_token or has_google):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Valid found-item X-Reporter-Token or Google account authorization is required.",
+        )
+
+
+async def _apply_verified_recovery(
+    *,
+    repo: RepositoryProtocol,
+    orchestrator: DetectiveOrchestrator,
+    match: MatchInternalRecord,
+    verification: VerificationInternalRecord,
+    lost_item,
+    found_item,
+    verif_updates: dict[str, object],
+    claimant_extra_msg: str = "",
+):
+    """Persist verified status, grounded safe zone, item statuses, and participant alerts."""
+    recovery = await orchestrator.run_recovery_coordination(
+        item_title=found_item.title,
+        found_item=found_item,
+    )
+    await repo.save_verification(
+        verification.model_copy(
+            update={**verif_updates, "status": "passed", "safe_zone": recovery.safe_zone}
+        )
+    )
+    await repo.save_match(
+        match.model_copy(
+            update={
+                "status": "verified",
+                "handoff_mode": "pickup",
+                "safe_zone": recovery.safe_zone,
+                "handoff_details": (
+                    f"Pickup at {recovery.safe_zone.name} ({recovery.safe_zone.suggested_window})"
+                ),
+            }
+        )
+    )
+    await repo.save_item(lost_item.model_copy(update={"status": "verified"}))
+    await repo.save_item(found_item.model_copy(update={"status": "verified"}))
+
+    now = datetime.now(UTC)
+    claimant_msg = recovery.claimant_notification_message
+    if claimant_extra_msg:
+        claimant_msg = f"{claimant_msg} {claimant_extra_msg}"
+    await repo.save_notification(
+        NotificationInternalRecord(
+            id=str(uuid4()),
+            recipient_token_hash=lost_item.reporter_token_hash,
+            match_id=match.id,
+            event_type="handoff_ready",
+            title=recovery.claimant_notification_title,
+            message=claimant_msg,
+            maps_url=recovery.safe_zone.maps_url,
+            created_at=now,
+        )
+    )
+    await repo.save_notification(
+        NotificationInternalRecord(
+            id=str(uuid4()),
+            recipient_token_hash=found_item.reporter_token_hash,
+            match_id=match.id,
+            event_type="handoff_ready",
+            title=recovery.finder_notification_title,
+            message=recovery.finder_notification_message,
+            maps_url=recovery.safe_zone.maps_url,
+            created_at=now,
+        )
+    )
+    return recovery
 
 
 @router.post(
@@ -219,60 +310,18 @@ async def submit_verification(
 
     pin = generate_handoff_pin()
     pin_hashed = hash_pin(pin, settings.hmac_secret)
-    recovery = await orchestrator.run_recovery_coordination(
-        item_title=found_item.title,
+    recovery = await _apply_verified_recovery(
+        repo=repo,
+        orchestrator=orchestrator,
+        match=match,
+        verification=verification,
+        lost_item=lost_item,
         found_item=found_item,
-    )
-
-    updated = verification.model_copy(
-        update={
+        verif_updates={
             "attempts_used": attempts,
-            "status": "passed",
             "grading_result": grade.model_dump(),
             "handoff_pin_hash": pin_hashed,
-            "safe_zone": recovery.safe_zone,
-        }
-    )
-    await repo.save_verification(updated)
-    await repo.save_match(
-        match.model_copy(
-            update={
-                "status": "verified",
-                "handoff_mode": "pickup",
-                "safe_zone": recovery.safe_zone,
-                "handoff_details": (
-                    f"Pickup at {recovery.safe_zone.name} ({recovery.safe_zone.suggested_window})"
-                ),
-            }
-        )
-    )
-    await repo.save_item(lost_item.model_copy(update={"status": "verified"}))
-    await repo.save_item(found_item.model_copy(update={"status": "verified"}))
-
-    now = datetime.now(UTC)
-    await repo.save_notification(
-        NotificationInternalRecord(
-            id=str(uuid4()),
-            recipient_token_hash=lost_item.reporter_token_hash,
-            match_id=match_id,
-            event_type="handoff_ready",
-            title=recovery.claimant_notification_title,
-            message=recovery.claimant_notification_message,
-            maps_url=recovery.safe_zone.maps_url,
-            created_at=now,
-        )
-    )
-    await repo.save_notification(
-        NotificationInternalRecord(
-            id=str(uuid4()),
-            recipient_token_hash=found_item.reporter_token_hash,
-            match_id=match_id,
-            event_type="handoff_ready",
-            title=recovery.finder_notification_title,
-            message=recovery.finder_notification_message,
-            maps_url=recovery.safe_zone.maps_url,
-            created_at=now,
-        )
+        },
     )
 
     return VerificationSubmitResponse(
@@ -415,19 +464,7 @@ async def finder_decision(
     if not found_item or not lost_item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item records missing.")
 
-    has_token = bool(
-        x_reporter_token
-        and verify_reporter_token(x_reporter_token, match.found_item_id, settings.hmac_secret)
-    )
-    verified_email = verify_firebase_bearer_token(authorization)
-    has_google = bool(
-        verified_email and (found_item.contact_channel or "").strip().lower() == verified_email
-    )
-    if not (has_token or has_google):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Valid found-item X-Reporter-Token or Google account authorization is required.",
-        )
+    await _require_finder_auth(match, x_reporter_token, authorization, found_item, settings)
 
     verification = await repo.get_verification_by_match(match_id)
     if not verification or verification.status != "manual_review":
@@ -457,59 +494,15 @@ async def finder_decision(
             message="Manual review appeal rejected.",
         )
 
-    recovery = await orchestrator.run_recovery_coordination(
-        item_title=found_item.title,
+    recovery = await _apply_verified_recovery(
+        repo=repo,
+        orchestrator=orchestrator,
+        match=match,
+        verification=verification,
+        lost_item=lost_item,
         found_item=found_item,
-    )
-    await repo.save_verification(
-        verification.model_copy(
-            update={
-                "status": "passed",
-                "safe_zone": recovery.safe_zone,
-            }
-        )
-    )
-    await repo.save_match(
-        match.model_copy(
-            update={
-                "status": "verified",
-                "handoff_mode": "pickup",
-                "safe_zone": recovery.safe_zone,
-                "handoff_details": (
-                    f"Pickup at {recovery.safe_zone.name} ({recovery.safe_zone.suggested_window})"
-                ),
-            }
-        )
-    )
-    await repo.save_item(lost_item.model_copy(update={"status": "verified"}))
-    await repo.save_item(found_item.model_copy(update={"status": "verified"}))
-
-    await repo.save_notification(
-        NotificationInternalRecord(
-            id=str(uuid4()),
-            recipient_token_hash=lost_item.reporter_token_hash,
-            match_id=match_id,
-            event_type="handoff_ready",
-            title=recovery.claimant_notification_title,
-            message=(
-                f"{recovery.claimant_notification_message} "
-                "Open your verified match to claim your one-time 6-digit PIN."
-            ),
-            maps_url=recovery.safe_zone.maps_url,
-            created_at=now,
-        )
-    )
-    await repo.save_notification(
-        NotificationInternalRecord(
-            id=str(uuid4()),
-            recipient_token_hash=found_item.reporter_token_hash,
-            match_id=match_id,
-            event_type="handoff_ready",
-            title=recovery.finder_notification_title,
-            message=recovery.finder_notification_message,
-            maps_url=recovery.safe_zone.maps_url,
-            created_at=now,
-        )
+        verif_updates={},
+        claimant_extra_msg="Open your verified match to claim your one-time 6-digit PIN.",
     )
 
     return FinderDecisionResponse(
@@ -596,10 +589,27 @@ async def claim_handoff_pin(
     )
 
 
+def _validate_optional_participant_token(
+    x_reporter_token: str | None,
+    match: MatchInternalRecord,
+    secret: str,
+) -> None:
+    if not x_reporter_token:
+        return
+    is_valid = verify_reporter_token(
+        x_reporter_token, match.found_item_id, secret
+    ) or verify_reporter_token(x_reporter_token, match.lost_item_id, secret)
+    if not is_valid:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Valid owner or finder X-Reporter-Token header is required.",
+        )
+
+
 @router.post(
     "/{match_id}/confirm-handoff",
     response_model=ConfirmHandoffResponse,
-    dependencies=[Depends(enforce_rate_limit)],
+    dependencies=[Depends(enforce_rate_limit), Depends(enforce_otp_rate_limit)],
 )
 async def confirm_handoff(
     match_id: str,
@@ -613,16 +623,7 @@ async def confirm_handoff(
     if not match:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Match not found.")
 
-    if x_reporter_token:
-        is_finder = verify_reporter_token(
-            x_reporter_token, match.found_item_id, settings.hmac_secret
-        )
-        is_owner = verify_reporter_token(x_reporter_token, match.lost_item_id, settings.hmac_secret)
-        if not (is_finder or is_owner):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Valid owner or finder X-Reporter-Token header is required.",
-            )
+    _validate_optional_participant_token(x_reporter_token, match, settings.hmac_secret)
 
     verification = await repo.get_verification_by_match(match_id)
     if not verification or verification.status != "passed":

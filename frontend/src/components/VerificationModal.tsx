@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { MapPin, ShieldCheck, X } from "lucide-react";
 import { api, VerificationStartResponse, VerificationSubmitResponse } from "../api/client";
+import { useModalFocusTrap } from "../utils/useModalFocusTrap";
 import { EncryptedPinReveal } from "./ui/EncryptedPinReveal";
 import { StatefulButton } from "./ui/StatefulButton";
 
@@ -31,17 +32,17 @@ export const VerificationModal: React.FC<VerificationModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<VerificationSubmitResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
-  const onCloseRef = useRef(onClose);
   const onPassedRef = useRef(onPassed);
 
+  useModalFocusTrap(panelRef, closeBtnRef, onClose);
+
   useEffect(() => {
-    onCloseRef.current = onClose;
     onPassedRef.current = onPassed;
   });
 
   useEffect(() => {
-    closeBtnRef.current?.focus();
     let active = true;
     const action =
       mode === "claim_pin"
@@ -63,13 +64,8 @@ export const VerificationModal: React.FC<VerificationModalProps> = ({
         if (active) setLoading(false);
       });
 
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onCloseRef.current();
-    }
-    window.addEventListener("keydown", onKeyDown);
     return () => {
       active = false;
-      window.removeEventListener("keydown", onKeyDown);
     };
   }, [matchId, token, idToken, mode]);
 
@@ -119,7 +115,7 @@ export const VerificationModal: React.FC<VerificationModalProps> = ({
       aria-modal="true"
       aria-labelledby="verify-modal-title"
     >
-      <div className="modal-panel">
+      <div ref={panelRef} className="modal-panel">
         <div className="row-between">
           <h2 id="verify-modal-title" style={{ margin: 0, fontSize: "17px" }}>
             Ownership Verification
@@ -135,11 +131,26 @@ export const VerificationModal: React.FC<VerificationModalProps> = ({
           </button>
         </div>
 
-        <div className="stepper" aria-label="Verification progress">
-          <span className={`step-dot ${stepIndex === 1 ? "active" : ""}`}>1. Quiz</span>
-          <span className={`step-dot ${stepIndex === 2 ? "active" : ""}`}>2. Review</span>
-          <span className={`step-dot ${stepIndex === 3 ? "active" : ""}`}>3. PIN &amp; Pickup</span>
-        </div>
+        <ol className="stepper" aria-label="Verification progress">
+          <li
+            className={`step-dot ${stepIndex === 1 ? "active" : ""}`}
+            aria-current={stepIndex === 1 ? "step" : undefined}
+          >
+            1. Quiz
+          </li>
+          <li
+            className={`step-dot ${stepIndex === 2 ? "active" : ""}`}
+            aria-current={stepIndex === 2 ? "step" : undefined}
+          >
+            2. Review
+          </li>
+          <li
+            className={`step-dot ${stepIndex === 3 ? "active" : ""}`}
+            aria-current={stepIndex === 3 ? "step" : undefined}
+          >
+            3. PIN &amp; Pickup
+          </li>
+        </ol>
 
         {loading && <p aria-live="polite">Loading verification challenge...</p>}
 
@@ -277,7 +288,7 @@ export const VerificationModal: React.FC<VerificationModalProps> = ({
             <button
               type="button"
               className="btn btn-primary"
-              onClick={() => onCloseRef.current()}
+              onClick={onClose}
             >
               Initiate Handoff &amp; Continue
             </button>

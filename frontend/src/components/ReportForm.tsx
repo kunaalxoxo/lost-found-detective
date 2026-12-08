@@ -1,7 +1,8 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import { MapPin, Plus, Trash2, X } from "lucide-react";
 import { api, ItemCreateResponse, SafeZone } from "../api/client";
 import { CompressedImage } from "../utils/imageCompress";
+import { useModalFocusTrap } from "../utils/useModalFocusTrap";
 import { FileUploadZone } from "./ui/FileUploadZone";
 import { StatefulButton } from "./ui/StatefulButton";
 
@@ -40,16 +41,10 @@ export const ReportForm: React.FC<ReportFormProps> = ({
   const [customQuestions, setCustomQuestions] = useState<CustomQuestionDraft[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    closeBtnRef.current?.focus();
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  useModalFocusTrap(panelRef, closeBtnRef, onClose);
 
   const activeZone = safeZones[selectedZoneIdx] ?? {
     name: "Main Library Security Desk",
@@ -122,7 +117,7 @@ export const ReportForm: React.FC<ReportFormProps> = ({
       aria-modal="true"
       aria-labelledby="report-modal-heading"
     >
-      <div className="modal-panel">
+      <div ref={panelRef} className="modal-panel">
         <div className="row-between">
           <h2 id="report-modal-heading" style={{ margin: 0, fontSize: "17px" }}>
             Report {type === "found" ? "Found" : "Lost"} Item

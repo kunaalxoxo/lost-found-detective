@@ -40,6 +40,10 @@ async def _ensure_initialized(app: FastAPI, settings: Settings) -> None:
             max_requests=settings.rate_limit_requests,
             window_seconds=settings.rate_limit_window_seconds,
         )
+        app.state.otp_rate_limiter = InMemoryRateLimiter(
+            max_requests=5,
+            window_seconds=60,
+        )
         if settings.seed_demo:
             app.state.demo_tokens = await seed_demo_data(repo, orchestrator, settings)
         else:
@@ -81,6 +85,8 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "geolocation=(self), camera=(), microphone=()"
+        response.headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
         return response
 
     app.include_router(health.router)

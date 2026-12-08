@@ -15,6 +15,7 @@ from backend.services.security import (
     generate_handoff_pin,
     hash_pin,
     validate_and_decode_image,
+    verify_firebase_bearer_token,
     verify_pin,
     verify_reporter_token,
 )
@@ -73,3 +74,41 @@ def test_rate_limiter_enforces_budget() -> None:
     assert limiter.allow("client-1") is True
     assert limiter.allow("client-1") is False
     assert limiter.allow("client-2") is True
+
+
+def test_verify_firebase_bearer_token_handles_edge_cases(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert verify_firebase_bearer_token(None) is None
+    assert verify_firebase_bearer_token("Basic abc123") is None
+    assert verify_firebase_bearer_token("Bearer ") is None
+
+    # No project ID configured -> None without calling Google verifier
+    monkeypatch.delenv("VITE_FIREBASE_PROJECT_ID", raising=False)
+    monkeypatch.delenv("GOOGLE_CLOUD_PROJECT", raising=False)
+    monkeypatch.delenv("GCP_PROJECT", raising=False)
+    monkeypatch.delenv("FIREBASE_SERVICE_ACCOUNT_JSON", raising=False)
+    assert verify_firebase_bearer_token("Bearer some-jwt") is None
+
+    monkeypatch.setenv("FIREBASE_SERVICE_ACCOUNT_JSON", '{"project_id": "proj-from-sa"}')
+
+    target = "backend.services.security.google_id_token.verify_firebase_token"
+
+    def _fake_unverified(token, req, audience=None):
+        assert audience == "proj-from-sa"
+        return {"email": "User@Campus.edu", "email_verified": False}
+
+    monkeypatch.setattr(target, _fake_unverified)
+    assert verify_firebase_bearer_token("Bearer jwt-unverified") is None
+
+    def _fake_verified(token, req, audience=None):
+        return {"email": "  Finder.User@Campus.edu ", "email_verified": True}
+
+    monkeypatch.setattr(target, _fake_verified)
+    assert verify_firebase_bearer_token("Bearer jwt-valid") == "finder.user@campus.edu"
+
+    def _fake_error(token, req, audience=None):
+        raise ValueError("expired")
+
+    monkeypatch.setattr(target, _fake_error)
+    assert verify_firebase_bearer_token("Bearer jwt-expired") is None

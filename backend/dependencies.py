@@ -48,3 +48,16 @@ def enforce_rate_limit(request: Request) -> None:
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Rate limit exceeded. Please wait before retrying.",
         )
+
+
+def enforce_otp_rate_limit(match_id: str, request: Request) -> None:
+    """Enforce strict per-match 6-digit OTP attempt budget to prevent brute force."""
+    limiter: InMemoryRateLimiter | None = getattr(request.app.state, "otp_rate_limiter", None)
+    if limiter is None:
+        return
+    client_host = request.client.host if request.client else "unknown"
+    if not limiter.allow(f"{client_host}:otp:{match_id}"):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many OTP attempts for this match. Please wait 60 seconds before retrying.",
+        )
