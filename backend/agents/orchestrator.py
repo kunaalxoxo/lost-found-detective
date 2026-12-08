@@ -131,6 +131,8 @@ class DetectiveOrchestrator:
         created_matches: list[MatchInternalRecord] = []
         now = datetime.now(UTC)
         for cand, breakdown, eval_res in ranked:
+            if not eval_res.confirmed_match or eval_res.adjusted_confidence < 0.60:
+                continue
             lost_id = enriched.id if enriched.type == "lost" else cand.id
             found_id = cand.id if enriched.type == "lost" else enriched.id
 

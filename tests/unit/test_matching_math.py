@@ -13,6 +13,7 @@ from backend.services.matching_math import (
     cosine_similarity,
     haversine_km,
     passes_causal_time_filter,
+    qualifies_as_candidate,
 )
 
 
@@ -51,3 +52,15 @@ def test_compute_time_score_and_hybrid_weights() -> None:
     partial = compute_hybrid_score(0.8, 0.6, 0.5, False)
     expected = 0.55 * 0.8 + 0.25 * 0.6 + 0.15 * 0.5
     assert partial.hybrid_score == pytest.approx(expected, abs=1e-4)
+
+
+def test_qualifies_as_candidate_rejects_low_vector_even_at_same_location() -> None:
+    # 8% vector, 100% geo, 100% time -> hybrid ~0.44 -> must be rejected by vector gate
+    low_vec = compute_hybrid_score(0.08, 1.0, 1.0, False)
+    assert qualifies_as_candidate(0.08, low_vec.hybrid_score, False) is False
+    # Even if hybrid were artificially >= 0.60, vector < 0.35 is still rejected
+    assert qualifies_as_candidate(0.34, 0.85, True) is False
+    # Valid vector with category match >= 0.55 passes; mismatch requires >= 0.60
+    assert qualifies_as_candidate(0.40, 0.56, True) is True
+    assert qualifies_as_candidate(0.40, 0.56, False) is False
+    assert qualifies_as_candidate(0.40, 0.62, False) is True

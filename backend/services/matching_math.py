@@ -9,6 +9,21 @@ from datetime import UTC, datetime, timedelta
 from backend.models.schemas import ScoreBreakdown
 
 EARTH_RADIUS_KM = 6371.0
+MIN_VECTOR_SCORE = 0.35
+MIN_HYBRID_SAME_CATEGORY = 0.55
+MIN_HYBRID_DIFF_CATEGORY = 0.60
+
+
+def qualifies_as_candidate(
+    vector_score: float,
+    hybrid_score: float,
+    category_match: bool,
+) -> bool:
+    """Enforce hard semantic vector gate and category-aware hybrid threshold."""
+    if vector_score < MIN_VECTOR_SCORE:
+        return False
+    threshold = MIN_HYBRID_SAME_CATEGORY if category_match else MIN_HYBRID_DIFF_CATEGORY
+    return hybrid_score >= threshold
 
 
 def cosine_similarity(vec_a: Sequence[float], vec_b: Sequence[float]) -> float:

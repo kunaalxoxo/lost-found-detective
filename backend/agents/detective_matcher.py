@@ -17,9 +17,10 @@ from backend.services.matching_math import (
     compute_time_score,
     cosine_similarity,
     passes_causal_time_filter,
+    qualifies_as_candidate,
 )
 
-MATCH_THRESHOLD = 0.42
+MIN_CONFIRMED_CONFIDENCE = 0.60
 
 
 class DetectiveMatcherAgent:
@@ -47,6 +48,9 @@ class DetectiveMatcherAgent:
                 continue
 
             vec_score = cosine_similarity(source.embedding, candidate.embedding)
+            if vec_score < 0.35:
+                continue
+
             geo_score = compute_geo_score(
                 source.location.lat,
                 source.location.lng,
@@ -54,13 +58,14 @@ class DetectiveMatcherAgent:
                 candidate.location.lng,
             )
             time_score = compute_time_score(lost_item.event_timestamp, found_item.event_timestamp)
+            cat_match = source.category == candidate.category
             breakdown = compute_hybrid_score(
                 vector_score=vec_score,
                 geo_score=geo_score,
                 time_score=time_score,
-                category_match=(source.category == candidate.category),
+                category_match=cat_match,
             )
-            if breakdown.hybrid_score >= MATCH_THRESHOLD:
+            if qualifies_as_candidate(vec_score, breakdown.hybrid_score, cat_match):
                 scored_candidates.append((candidate, breakdown))
 
         if not scored_candidates:
@@ -110,11 +115,17 @@ class DetectiveMatcherAgent:
 
         if llm_out and llm_out.ranked_matches:
             for item_res in llm_out.ranked_matches:
-                if item_res.candidate_id in by_id and item_res.confirmed_match:
+                if (
+                    item_res.candidate_id in by_id
+                    and item_res.confirmed_match
+                    and item_res.adjusted_confidence >= MIN_CONFIRMED_CONFIDENCE
+                ):
                     cand, br = by_id[item_res.candidate_id]
                     results.append((cand, br, item_res))
         else:
             for cand, br in top_candidates:
+                if br.hybrid_score < MIN_CONFIRMED_CONFIDENCE:
+                    continue
                 fallback_res = DetectiveMatchCandidateResult(
                     candidate_id=cand.id,
                     confirmed_match=True,

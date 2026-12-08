@@ -139,3 +139,25 @@ def test_semantic_search_sighting_comments_and_direct_claim(client: TestClient) 
     )
     assert quiz_resp.status_code == 200
     assert quiz_resp.json()["questions"][0]["prompt"] == "What sticker is on the cap?"
+
+
+def test_unrelated_items_at_same_location_and_time_produce_zero_matches(
+    client: TestClient,
+) -> None:
+    # Seeded Space Gray MacBook Pro 14 is at Main Library Security Desk (37.4275, -122.1697).
+    # Submitting an unrelated Milton water bottle at the exact same location/time must NOT match.
+    now = datetime.now(UTC)
+    resp = client.post(
+        "/api/items",
+        json={
+            "type": "found",
+            "title": "Milton Water Bottle",
+            "user_description": "Found a stainless steel Milton water bottle with orange cap.",
+            "location": {"label": "Main Library Security Desk", "lat": 37.4275, "lng": -122.1697},
+            "event_timestamp": now.isoformat(),
+        },
+    )
+    assert resp.status_code == 201
+    data = resp.json()
+    assert data["matches_found"] == 0
+    assert data["matches"] == []
