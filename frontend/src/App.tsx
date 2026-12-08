@@ -229,8 +229,8 @@ export default function App() {
                 <ShieldCheck size={18} strokeWidth={1.5} />
               </span>
               <div>
-                <h1 className="brand-title">Lost &amp; Found</h1>
-                <p className="brand-sub">AI Campus Detective</p>
+                <h1 className="brand-title">Unlost</h1>
+                <p className="brand-sub">AI Lost &amp; Found</p>
               </div>
             </div>
 

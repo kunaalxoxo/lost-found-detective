@@ -1,4 +1,4 @@
-# Lost & Found Detective
+# Unlost (PS 01: The Lost & Found Detective)
 
 AI-powered Lost & Found platform built with **Google GenAI SDK** (`google-genai`), **Google ADK** (`google-adk`), **Cloud Firestore**, **Cloud Run**, and **Secret Manager** inside $0 Free Tier limits.
 
