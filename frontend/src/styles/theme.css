@@ -1273,6 +1273,17 @@ textarea:focus {
   color: var(--text-primary);
   user-select: none;
   overflow: hidden;
+  cursor: default;
+  transition:
+    color 260ms ease,
+    text-shadow 260ms ease;
+}
+
+.footer-giant-wordmark:hover {
+  color: var(--accent-red-bright);
+  text-shadow:
+    0 0 22px rgba(185, 43, 28, 0.55),
+    0 0 54px rgba(224, 72, 54, 0.35);
 }
 
 .stack-sm {

@@ -71,6 +71,7 @@ class Settings(BaseSettings):
     rate_limit_requests: int = Field(default=60)
     rate_limit_window_seconds: int = Field(default=60)
     agent_timeout_seconds: float = Field(default=20.0)
+    seed_demo: bool = Field(default=False)
 
     @property
     def is_firestore(self) -> bool:

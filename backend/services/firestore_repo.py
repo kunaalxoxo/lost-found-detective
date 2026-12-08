@@ -278,20 +278,20 @@ class FirestoreRepository:
         return sorted(docs, key=lambda x: x.created_at)
 
     async def cleanup_prelaunch_test_data(self) -> None:
-        """One-time Firestore cleanup removing leftover live QA/test items before deploy."""
-        marker_ref = self._client.collection("_meta").document("cleanup_2026_12_08_v2")
+        """One-time Firestore cleanup removing seeded demo items and prelaunch QA items."""
+        marker_ref = self._client.collection("_meta").document("cleanup_demo_and_test_v3")
         marker_snap = await marker_ref.get()
         if marker_snap.exists:
             return
 
         from datetime import UTC, datetime
 
-        cutoff = datetime(2026, 12, 8, 11, 15, 0, tzinfo=UTC)
+        cutoff = datetime(2026, 12, 8, 10, 45, 0, tzinfo=UTC)
         removed_item_ids: set[str] = set()
 
         async for doc in self._client.collection("items").stream():
             data = doc.to_dict() or {}
-            is_demo = bool(data.get("is_demo", False))
+            is_demo = bool(data.get("is_demo", False)) or doc.id.startswith("demo-")
             title = str(data.get("title", ""))
             created_raw = data.get("created_at")
             try:
@@ -305,9 +305,9 @@ class FirestoreRepository:
             except Exception:
                 created_at = cutoff
 
-            is_test_upload = (not is_demo) and (
+            is_test_upload = is_demo or (
                 created_at < cutoff
-                or title.startswith("Direct Claim:")
+                or title.startswith("Direct Claim: Found 14-inch")
                 or "john jacobs" in title.lower()
             )
             if is_test_upload:
@@ -318,21 +318,22 @@ class FirestoreRepository:
         async for doc in self._client.collection("matches").stream():
             data = doc.to_dict() or {}
             if (
-                data.get("lost_item_id") in removed_item_ids
+                doc.id.startswith("demo-")
+                or data.get("lost_item_id") in removed_item_ids
                 or data.get("found_item_id") in removed_item_ids
             ):
                 removed_match_ids.add(doc.id)
                 await doc.reference.delete()
 
-        if removed_match_ids:
-            async for doc in self._client.collection("verifications").stream():
-                data = doc.to_dict() or {}
-                if data.get("match_id") in removed_match_ids:
-                    await doc.reference.delete()
-            async for doc in self._client.collection("notifications").stream():
-                data = doc.to_dict() or {}
-                if data.get("match_id") in removed_match_ids:
-                    await doc.reference.delete()
+        async for doc in self._client.collection("verifications").stream():
+            data = doc.to_dict() or {}
+            if data.get("match_id") in removed_match_ids:
+                await doc.reference.delete()
+
+        async for doc in self._client.collection("notifications").stream():
+            data = doc.to_dict() or {}
+            if doc.id.startswith("demo-") or data.get("match_id") in removed_match_ids:
+                await doc.reference.delete()
 
         if removed_item_ids:
             async for doc in self._client.collection("comments").stream():

@@ -35,6 +35,7 @@ def test_settings() -> Settings:
         hmac_secret="test-secret-key-at-least-32-bytes-long",
         rate_limit_requests=30,
         rate_limit_window_seconds=60,
+        seed_demo=True,
     )
 
 

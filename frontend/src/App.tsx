@@ -73,7 +73,10 @@ export default function App() {
   const [safeZones, setSafeZones] = useState<SafeZone[]>([]);
   const [personas, setPersonas] = useState<Record<string, DemoPersona>>({});
   const [submittedReports, setSubmittedReports] = useState<SubmittedReport[]>(loadSubmittedReports);
-  const [activePersonaKey, setActivePersonaKey] = useState<string>("owner");
+  const [activePersonaKey, setActivePersonaKey] = useState<string>(() => {
+    const saved = loadSubmittedReports();
+    return saved[0] ? `custom:${saved[0].itemId}` : "owner";
+  });
 
   const [activeTab, setActiveTab] = useState<NavTab>("found");
   const [searchQuery, setSearchQuery] = useState("");
@@ -765,24 +768,12 @@ export default function App() {
               ))}
             </div>
 
-            <div className="filter-group" role="group" aria-label="Active Session and Demo Persona">
-              <span className="bracket" style={{ marginRight: "4px" }}>
-                Session
-              </span>
-              {Object.entries(personas).map(([key, persona]) => (
-                <button
-                  key={key}
-                  type="button"
-                  className="pill-btn"
-                  aria-pressed={activePersonaKey === key}
-                  onClick={() => setActivePersonaKey(key)}
-                >
-                  {persona.label}
-                </button>
-              ))}
-              {submittedReports.map((report) => {
-                const key = `custom:${report.itemId}`;
-                return (
+            {(Object.keys(personas).length > 0 || submittedReports.length > 0) && (
+              <div className="filter-group" role="group" aria-label="Active Session">
+                <span className="bracket" style={{ marginRight: "4px" }}>
+                  Session
+                </span>
+                {Object.entries(personas).map(([key, persona]) => (
                   <button
                     key={key}
                     type="button"
@@ -790,11 +781,25 @@ export default function App() {
                     aria-pressed={activePersonaKey === key}
                     onClick={() => setActivePersonaKey(key)}
                   >
-                    {report.label}
+                    {persona.label}
                   </button>
-                );
-              })}
-            </div>
+                ))}
+                {submittedReports.map((report) => {
+                  const key = `custom:${report.itemId}`;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      className="pill-btn"
+                      aria-pressed={activePersonaKey === key}
+                      onClick={() => setActivePersonaKey(key)}
+                    >
+                      {report.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </section>
 
