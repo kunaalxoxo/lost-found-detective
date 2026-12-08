@@ -19,7 +19,6 @@ import { ReportForm } from "./components/ReportForm";
 import { VerificationModal } from "./components/VerificationModal";
 import { MultiStepLoader } from "./components/ui/MultiStepLoader";
 import { SearchBar } from "./components/ui/SearchBar";
-import TextLoop from "./components/ui/TextLoop";
 import {
   initFirebaseAuth,
   signInWithGoogle,
@@ -382,28 +381,6 @@ export default function App() {
       </header>
 
       <section className="hero-band" aria-label="Overview">
-        <div className="hero-bg-loop" aria-hidden="true">
-          <TextLoop
-            text="SCOUT ✦ AI LOST & FOUND ✦ VERIFIED RECOVERY"
-            shape="wave"
-            speed={65}
-            direction="forward"
-            separator="✦"
-            curviness={115}
-            tilt={-3}
-            fontSize={72}
-            fontWeight={800}
-            letterSpacing={3}
-            uppercase
-            ribbon={false}
-            outline={false}
-            color="rgba(17, 17, 17, 0.16)"
-            edgeFade={0}
-            pauseOnHover={false}
-            preserveAspectRatio="xMidYMid slice"
-          />
-        </div>
-
         <div className="hero-inner">
           <div className="hero-top-meta">
             <span className="bracket">Autonomous Recovery</span>

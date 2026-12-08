@@ -225,10 +225,10 @@ body {
 /* Editorial Hero Band */
 .hero-band {
   position: relative;
-  overflow: hidden;
   width: 100%;
-  min-height: clamp(480px, 72vh, 700px);
-  padding: clamp(56px, 8vw, 108px) 24px clamp(44px, 6vw, 76px);
+  min-height: calc(100vh - 58px);
+  min-height: calc(100dvh - 58px);
+  padding: clamp(32px, 5vh, 64px) 24px clamp(28px, 4.5vh, 52px);
   border-bottom: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
@@ -236,8 +236,6 @@ body {
 }
 
 .hero-inner {
-  position: relative;
-  z-index: 1;
   max-width: 1320px;
   width: 100%;
   margin: 0 auto;
@@ -245,32 +243,7 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 28px;
-}
-
-.hero-bg-loop {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-}
-
-.hero-bg-loop .text-loop,
-.hero-bg-loop .text-loop-svg {
-  width: 100%;
-  height: 100%;
-}
-
-.hero-top-meta,
-.hero-headline-wrap,
-.hero-sub-row {
-  position: relative;
-  z-index: 1;
+  gap: 24px;
 }
 
 .hero-top-meta {
@@ -296,7 +269,7 @@ body {
 .hero-headline {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(3rem, 8.6vw, 7.1rem);
+  font-size: clamp(3.25rem, 8.8vw, 7.5rem);
   font-weight: 700;
   line-height: 0.92;
   letter-spacing: -0.04em;
