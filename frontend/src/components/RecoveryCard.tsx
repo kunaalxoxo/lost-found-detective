@@ -37,7 +37,7 @@ export const RecoveryCard: React.FC<RecoveryCardProps> = ({
     setSubmitting(true);
     setError(null);
     try {
-      const res = await api.confirmHandoff(matchId, finderToken, pin.trim());
+      const res = await api.confirmHandoff(matchId, pin.trim(), finderToken);
       setStatusMsg(res.message);
       onUpdated(res.message);
     } catch (err) {

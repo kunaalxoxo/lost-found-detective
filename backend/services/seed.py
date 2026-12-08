@@ -77,6 +77,10 @@ async def seed_demo_data(
     settings: Settings,
 ) -> dict[str, dict[str, str]]:
     """Populate realistic demo items idempotently across Cloud Run cold starts."""
+    cleanup_fn = getattr(repo, "cleanup_prelaunch_test_data", None)
+    if cleanup_fn is not None:
+        await cleanup_fn()
+
     demo_tokens = get_demo_tokens(settings)
     if await repo.get_item(DEMO_LOST_ID) is not None:
         return demo_tokens

@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowLeftRight,
+  CheckCircle2,
   Clock,
   EyeOff,
   MapPin,
@@ -11,6 +12,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { api, ItemPublic, MatchPublic, SightingComment } from "../api/client";
+import { EncryptedPinReveal } from "./ui/EncryptedPinReveal";
 import { SpotlightCard } from "./ui/SpotlightCard";
 
 interface DetectiveFeedProps {
@@ -20,10 +22,12 @@ interface DetectiveFeedProps {
   matches: MatchPublic[];
   activeToken: string | null;
   activeItemId: string | null;
+  pinsByMatch: Record<string, string>;
   onClaimFoundItem: (item: ItemPublic) => void;
   onStartVerification: (match: MatchPublic, mode?: "quiz" | "claim_pin") => void;
   onOpenFinderModal: (match: MatchPublic) => void;
-  onGoToHandoff: () => void;
+  onPinIssued: (matchId: string, pin: string) => void;
+  onHandoffConfirmed: (message: string) => void;
   isLoading?: boolean;
 }
 
@@ -43,10 +47,12 @@ export const DetectiveFeed: React.FC<DetectiveFeedProps> = ({
   matches,
   activeToken,
   activeItemId,
+  pinsByMatch,
   onClaimFoundItem,
   onStartVerification,
   onOpenFinderModal,
-  onGoToHandoff,
+  onPinIssued,
+  onHandoffConfirmed,
   isLoading = false,
 }) => {
   const [openCommentsFor, setOpenCommentsFor] = useState<string | null>(null);
@@ -54,6 +60,9 @@ export const DetectiveFeed: React.FC<DetectiveFeedProps> = ({
   const [aliasInput, setAliasInput] = useState("");
   const [commentInput, setCommentInput] = useState("");
   const [commentError, setCommentError] = useState<string | null>(null);
+  const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
+  const [handoffBusyId, setHandoffBusyId] = useState<string | null>(null);
+  const [handoffErrorByMatch, setHandoffErrorByMatch] = useState<Record<string, string>>({});
 
   const itemById = new Map(allItems.map((i) => [i.id, i]));
 
@@ -233,15 +242,159 @@ export const DetectiveFeed: React.FC<DetectiveFeedProps> = ({
                         Review Appeal
                       </button>
                     )}
-                    {(match.status === "verified" || match.status === "recovered") && (
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        onClick={onGoToHandoff}
+                    {match.status === "verified" && (
+                      <div
+                        className="stack-sm"
+                        style={{
+                          width: "100%",
+                          padding: "12px",
+                          background: "var(--bg-surface)",
+                          border: "1px solid var(--border-subtle)",
+                        }}
                       >
-                        <Package size={15} strokeWidth={1.5} aria-hidden="true" />
-                        Go to Pickup &amp; Delivery
-                      </button>
+                        <div className="row-between" style={{ flexWrap: "wrap" }}>
+                          <span style={{ fontSize: "12.5px", fontWeight: 600 }}>
+                            Handoff Ready: Share 6-Digit OTP to Close Case
+                          </span>
+                          {match.safe_zone?.maps_url && (
+                            <a
+                              href={match.safe_zone.maps_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="pill-btn"
+                              style={{ textDecoration: "none" }}
+                            >
+                              <MapPin size={12} strokeWidth={1.5} aria-hidden="true" />
+                              {match.safe_zone.name}
+                            </a>
+                          )}
+                        </div>
+
+                        {handoffErrorByMatch[match.id] && (
+                          <div className="alert alert-error" role="alert">
+                            {handoffErrorByMatch[match.id]}
+                          </div>
+                        )}
+
+                        {isOwner && (
+                          <div className="stack-sm">
+                            {pinsByMatch[match.id] ? (
+                              <div className="row-between" style={{ flexWrap: "wrap" }}>
+                                <EncryptedPinReveal pin={pinsByMatch[match.id]} />
+                                <button
+                                  type="button"
+                                  className="pill-btn"
+                                  disabled={handoffBusyId === match.id}
+                                  onClick={async () => {
+                                    if (!activeToken) return;
+                                    setHandoffBusyId(match.id);
+                                    setHandoffErrorByMatch((p) => ({ ...p, [match.id]: "" }));
+                                    try {
+                                      const res = await api.claimPin(match.id, activeToken);
+                                      if (res.handoff_pin) {
+                                        onPinIssued(match.id, res.handoff_pin);
+                                      }
+                                    } catch (err) {
+                                      setHandoffErrorByMatch((p) => ({
+                                        ...p,
+                                        [match.id]:
+                                          err instanceof Error ? err.message : "Could not issue OTP.",
+                                      }));
+                                    } finally {
+                                      setHandoffBusyId(null);
+                                    }
+                                  }}
+                                >
+                                  Regenerate OTP
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                className="btn btn-primary"
+                                disabled={handoffBusyId === match.id}
+                                onClick={async () => {
+                                  if (!activeToken) return;
+                                  setHandoffBusyId(match.id);
+                                  setHandoffErrorByMatch((p) => ({ ...p, [match.id]: "" }));
+                                  try {
+                                    const res = await api.claimPin(match.id, activeToken);
+                                    if (res.handoff_pin) {
+                                      onPinIssued(match.id, res.handoff_pin);
+                                    }
+                                  } catch (err) {
+                                    setHandoffErrorByMatch((p) => ({
+                                      ...p,
+                                      [match.id]:
+                                        err instanceof Error ? err.message : "Could not initiate handoff.",
+                                    }));
+                                  } finally {
+                                    setHandoffBusyId(null);
+                                  }
+                                }}
+                              >
+                                <Package size={15} strokeWidth={1.5} aria-hidden="true" />
+                                Initiate Handoff &amp; Show 6-Digit OTP
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        <form
+                          className="row-wrap"
+                          style={{ flexWrap: "nowrap" }}
+                          onSubmit={async (e) => {
+                            e.preventDefault();
+                            const pin = (otpInputs[match.id] ?? "").trim();
+                            if (!/^\d{6}$/.test(pin)) {
+                              setHandoffErrorByMatch((p) => ({
+                                ...p,
+                                [match.id]: "Enter the 6-digit OTP to confirm handoff and close this case.",
+                              }));
+                              return;
+                            }
+                            setHandoffBusyId(match.id);
+                            setHandoffErrorByMatch((p) => ({ ...p, [match.id]: "" }));
+                            try {
+                              const tokenForCall = isOwner || isFinder ? activeToken : undefined;
+                              const res = await api.confirmHandoff(match.id, pin, tokenForCall);
+                              setOtpInputs((p) => ({ ...p, [match.id]: "" }));
+                              onHandoffConfirmed(res.message);
+                            } catch (err) {
+                              setHandoffErrorByMatch((p) => ({
+                                ...p,
+                                [match.id]:
+                                  err instanceof Error ? err.message : "Invalid 6-digit OTP.",
+                              }));
+                            } finally {
+                              setHandoffBusyId(null);
+                            }
+                          }}
+                        >
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            pattern="\d{6}"
+                            maxLength={6}
+                            required
+                            className="mono"
+                            aria-label="Enter 6-digit handoff OTP"
+                            placeholder="Other person: enter 6-digit OTP..."
+                            value={otpInputs[match.id] ?? ""}
+                            onChange={(e) =>
+                              setOtpInputs((p) => ({ ...p, [match.id]: e.target.value }))
+                            }
+                          />
+                          <button
+                            type="submit"
+                            className="btn btn-primary"
+                            disabled={handoffBusyId === match.id}
+                          >
+                            <CheckCircle2 size={14} strokeWidth={1.5} aria-hidden="true" />
+                            Enter OTP &amp; Close Case
+                          </button>
+                        </form>
+                      </div>
                     )}
                     {(match.status === "candidate" || match.status === "verifying") &&
                       !isOwner &&

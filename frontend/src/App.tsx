@@ -13,7 +13,6 @@ import {
   VerificationSubmitResponse,
 } from "./api/client";
 import { DetectiveFeed } from "./components/DetectiveFeed";
-import { HandoffSection } from "./components/HandoffSection";
 import { NotificationTray } from "./components/NotificationTray";
 import { RecoveryCard } from "./components/RecoveryCard";
 import { ReportForm } from "./components/ReportForm";
@@ -35,7 +34,7 @@ interface SubmittedReport {
   token: string;
 }
 
-type NavTab = "found" | "lost" | "matches" | "handoff" | "alerts";
+type NavTab = "found" | "lost" | "matches" | "alerts";
 
 const STORAGE_KEY = "lfd_submitted_reports";
 const PINS_STORAGE_KEY = "lfd_match_pins";
@@ -121,12 +120,8 @@ export default function App() {
 
   const unreadCount = notifications.filter((n) => !n.read).length;
   const activeMatches = matches.filter(
-    (m) => m.status !== "verified" && m.status !== "recovered",
+    (m) => m.status !== "recovered" && m.status !== "rejected",
   );
-  const handoffMatches = matches.filter(
-    (m) => m.status === "verified" || m.status === "recovered",
-  );
-  const pendingHandoffCount = handoffMatches.filter((m) => m.status === "verified").length;
   const foundCount = allItems.filter(
     (i) => i.type === "found" && i.status !== "verified" && i.status !== "recovered",
   ).length;
@@ -167,7 +162,7 @@ export default function App() {
 
   const fetchFilteredItems = useCallback(
     async (tab: NavTab, q: string, zone: string, cat: string, status: string) => {
-      if (tab === "matches" || tab === "handoff" || tab === "alerts") return;
+      if (tab === "matches" || tab === "alerts") return;
       setIsFeedLoading(true);
       try {
         const list = await api.listItems({
@@ -303,9 +298,9 @@ export default function App() {
       saveMatchPin(res.match_id, res.handoff_pin);
     }
     setStatusBanner(
-      "Ownership verified! Moved to Handoff where you can choose Pickup or Delivery and confirm the 6-digit PIN.",
+      "Ownership verified! Share your 6-digit OTP below so the other person can enter it and close the case.",
     );
-    setActiveTab("handoff");
+    setActiveTab("matches");
     void refreshCoreData();
     void fetchFilteredItems(activeTab, searchQuery, zoneFilter, categoryFilter, statusFilter);
     if (activeToken) {
@@ -344,12 +339,6 @@ export default function App() {
                   { id: "found", label: "Found", count: foundCount },
                   { id: "lost", label: "Lost", count: lostCount },
                   { id: "matches", label: "Matches", count: activeMatches.length },
-                  {
-                    id: "handoff",
-                    label: "Handoff",
-                    count: pendingHandoffCount,
-                    isAlert: pendingHandoffCount > 0,
-                  },
                   {
                     id: "alerts",
                     label: "Alerts",
@@ -698,39 +687,6 @@ export default function App() {
 
         {activeTab === "alerts" ? (
           <NotificationTray notifications={notifications} onMarkRead={handleMarkRead} />
-        ) : activeTab === "handoff" ? (
-          <>
-            <div className="section-heading-row">
-              <div>
-                <h2 className="section-heading">
-                  Pickup &amp; Delivery <span className="hero-bracket">Handoff</span>
-                </h2>
-              </div>
-              <p className="section-sub">
-                Choose Safe-Zone Pickup or Direct Campus Delivery and confirm with your 6-digit PIN
-              </p>
-            </div>
-            <HandoffSection
-              matches={matches}
-              allItems={allItems}
-              activeToken={activeToken}
-              activeItemId={activeItemId}
-              pinsByMatch={pinsByMatch}
-              onPinIssued={(matchId, pin) => {
-                saveMatchPin(matchId, pin);
-              }}
-              onUpdated={(msg) => {
-                setStatusBanner(msg);
-                if (msg.toLowerCase().includes("recovered")) {
-                  setLastPin(null);
-                }
-                void refreshCoreData();
-                if (activeToken) {
-                  void api.listNotifications(activeToken).then(setNotifications);
-                }
-              }}
-            />
-          </>
         ) : (
           <>
             <div className="section-heading-row">
@@ -786,6 +742,7 @@ export default function App() {
               matches={activeMatches}
               activeToken={activeToken}
               activeItemId={activeItemId}
+              pinsByMatch={pinsByMatch}
               onClaimFoundItem={(item) => void handleClaimFoundItem(item)}
               onStartVerification={(match, mode = "quiz") => {
                 if (activeToken) {
@@ -793,7 +750,17 @@ export default function App() {
                 }
               }}
               onOpenFinderModal={(match) => setFinderModalMatch(match)}
-              onGoToHandoff={() => setActiveTab("handoff")}
+              onPinIssued={(matchId, pin) => {
+                saveMatchPin(matchId, pin);
+              }}
+              onHandoffConfirmed={(msg) => {
+                setStatusBanner(msg);
+                setLastPin(null);
+                void refreshCoreData();
+                if (activeToken) {
+                  void api.listNotifications(activeToken).then(setNotifications);
+                }
+              }}
               isLoading={isFeedLoading}
             />
           </>

@@ -518,24 +518,21 @@ async def confirm_handoff(
     repo: RepositoryProtocol = Depends(get_repo),
     settings: Settings = Depends(get_app_settings),
 ) -> ConfirmHandoffResponse:
-    """Confirm in-person pickup or delivery using the claimant's 6-digit PIN and close the case."""
+    """Confirm handoff from any participant/device using the one-time 6-digit OTP."""
     match = await repo.get_match(match_id)
     if not match:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Match not found.")
 
-    is_finder = bool(
-        x_reporter_token
-        and verify_reporter_token(x_reporter_token, match.found_item_id, settings.hmac_secret)
-    )
-    is_owner = bool(
-        x_reporter_token
-        and verify_reporter_token(x_reporter_token, match.lost_item_id, settings.hmac_secret)
-    )
-    if not (is_finder or is_owner):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Valid owner or finder X-Reporter-Token header is required.",
+    if x_reporter_token:
+        is_finder = verify_reporter_token(
+            x_reporter_token, match.found_item_id, settings.hmac_secret
         )
+        is_owner = verify_reporter_token(x_reporter_token, match.lost_item_id, settings.hmac_secret)
+        if not (is_finder or is_owner):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Valid owner or finder X-Reporter-Token header is required.",
+            )
 
     verification = await repo.get_verification_by_match(match_id)
     if not verification or verification.status != "passed" or not verification.handoff_pin_hash:

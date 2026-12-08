@@ -310,10 +310,16 @@ def test_handoff_mode_pickup_and_delivery_flow(client: TestClient) -> None:
     )
     assert bad_token_confirm.status_code == 401
 
-    owner_confirm = client.post(
+    # Cross-account/device user can confirm directly via the 6-digit OTP (wrong OTP -> 403)
+    wrong_cross = client.post(
         f"/api/verifications/{match_id}/confirm-handoff",
-        headers={"X-Reporter-Token": owner_token},
+        json={"pin": "000000" if pin != "000000" else "111111"},
+    )
+    assert wrong_cross.status_code == 403
+
+    cross_confirm = client.post(
+        f"/api/verifications/{match_id}/confirm-handoff",
         json={"pin": pin},
     )
-    assert owner_confirm.status_code == 200
-    assert owner_confirm.json()["status"] == "recovered"
+    assert cross_confirm.status_code == 200
+    assert cross_confirm.json()["status"] == "recovered"

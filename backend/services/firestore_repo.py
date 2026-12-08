@@ -276,3 +276,68 @@ class FirestoreRepository:
         query = self._client.collection("comments").where("item_id", "==", item_id)
         docs = [SightingCommentDTO.model_validate(doc.to_dict()) async for doc in query.stream()]
         return sorted(docs, key=lambda x: x.created_at)
+
+    async def cleanup_prelaunch_test_data(self) -> None:
+        """One-time Firestore cleanup removing leftover live QA/test items before deploy."""
+        marker_ref = self._client.collection("_meta").document("cleanup_2026_12_08_v2")
+        marker_snap = await marker_ref.get()
+        if marker_snap.exists:
+            return
+
+        from datetime import UTC, datetime
+
+        cutoff = datetime(2026, 12, 8, 11, 15, 0, tzinfo=UTC)
+        removed_item_ids: set[str] = set()
+
+        async for doc in self._client.collection("items").stream():
+            data = doc.to_dict() or {}
+            is_demo = bool(data.get("is_demo", False))
+            title = str(data.get("title", ""))
+            created_raw = data.get("created_at")
+            try:
+                created_at = (
+                    datetime.fromisoformat(created_raw)
+                    if isinstance(created_raw, str)
+                    else cutoff
+                )
+                if created_at.tzinfo is None:
+                    created_at = created_at.replace(tzinfo=UTC)
+            except Exception:
+                created_at = cutoff
+
+            is_test_upload = (not is_demo) and (
+                created_at < cutoff
+                or title.startswith("Direct Claim:")
+                or "john jacobs" in title.lower()
+            )
+            if is_test_upload:
+                removed_item_ids.add(doc.id)
+                await doc.reference.delete()
+
+        removed_match_ids: set[str] = set()
+        async for doc in self._client.collection("matches").stream():
+            data = doc.to_dict() or {}
+            if (
+                data.get("lost_item_id") in removed_item_ids
+                or data.get("found_item_id") in removed_item_ids
+            ):
+                removed_match_ids.add(doc.id)
+                await doc.reference.delete()
+
+        if removed_match_ids:
+            async for doc in self._client.collection("verifications").stream():
+                data = doc.to_dict() or {}
+                if data.get("match_id") in removed_match_ids:
+                    await doc.reference.delete()
+            async for doc in self._client.collection("notifications").stream():
+                data = doc.to_dict() or {}
+                if data.get("match_id") in removed_match_ids:
+                    await doc.reference.delete()
+
+        if removed_item_ids:
+            async for doc in self._client.collection("comments").stream():
+                data = doc.to_dict() or {}
+                if data.get("item_id") in removed_item_ids:
+                    await doc.reference.delete()
+
+        await marker_ref.set({"cleaned_at": datetime.now(UTC).isoformat()})

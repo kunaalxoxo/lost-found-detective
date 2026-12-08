@@ -272,6 +272,13 @@ export const VerificationModal: React.FC<VerificationModalProps> = ({
                 />
               </div>
             )}
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => onCloseRef.current()}
+            >
+              Initiate Handoff &amp; Continue
+            </button>
           </div>
         )}
       </div>

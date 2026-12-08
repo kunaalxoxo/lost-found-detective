@@ -235,18 +235,20 @@ export const api = {
       method: "POST",
       headers: { "X-Reporter-Token": token },
     }),
-  confirmHandoff: (matchId: string, token: string, pin: string) =>
-    requestJson<{ match_id: string; status: string; message: string }>(
+  confirmHandoff: (matchId: string, pin: string, token?: string | null) => {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (token) {
+      headers["X-Reporter-Token"] = token;
+    }
+    return requestJson<{ match_id: string; status: string; message: string }>(
       `/api/verifications/${matchId}/confirm-handoff`,
       {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Reporter-Token": token,
-        },
+        headers,
         body: JSON.stringify({ pin }),
       },
-    ),
+    );
+  },
   setHandoffMode: (
     matchId: string,
     token: string,
