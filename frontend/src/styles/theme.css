@@ -224,15 +224,35 @@ body {
 
 /* Editorial Hero Band */
 .hero-band {
+  position: relative;
+  overflow: hidden;
   max-width: 1320px;
   margin: 0 auto;
-  min-height: clamp(440px, 68vh, 660px);
+  min-height: clamp(460px, 70vh, 680px);
   padding: clamp(56px, 8vw, 108px) 24px clamp(44px, 6vw, 76px);
   border-bottom: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 28px;
+}
+
+.hero-bg-loop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0.9;
+}
+
+.hero-top-meta,
+.hero-headline-wrap,
+.hero-sub-row {
+  position: relative;
+  z-index: 1;
 }
 
 .hero-top-meta {

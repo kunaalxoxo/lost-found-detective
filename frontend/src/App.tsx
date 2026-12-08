@@ -19,6 +19,7 @@ import { ReportForm } from "./components/ReportForm";
 import { VerificationModal } from "./components/VerificationModal";
 import { MultiStepLoader } from "./components/ui/MultiStepLoader";
 import { SearchBar } from "./components/ui/SearchBar";
+import TextLoop from "./components/ui/TextLoop";
 import {
   initFirebaseAuth,
   signInWithGoogle,
@@ -242,7 +243,7 @@ export default function App() {
             className="brand-link"
             onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
           >
-            <span className="brand-wordmark">UNLOST&reg;</span>
+            <span className="brand-wordmark">SCOUT&reg;</span>
             <span className="bracket">AI Lost &amp; Found</span>
           </button>
 
@@ -381,6 +382,28 @@ export default function App() {
       </header>
 
       <section className="hero-band" aria-label="Overview">
+        <div className="hero-bg-loop" aria-hidden="true">
+          <TextLoop
+            text="SCOUT ✦ AI LOST & FOUND ✦ VERIFIED RECOVERY"
+            shape="wave"
+            speed={55}
+            direction="forward"
+            separator="✦"
+            curviness={95}
+            tilt={-4}
+            fontSize={44}
+            fontWeight={700}
+            letterSpacing={3}
+            uppercase
+            ribbon={false}
+            outline
+            outlineWidth={1.2}
+            color="rgba(17, 17, 17, 0.14)"
+            edgeFade={0.75}
+            pauseOnHover={false}
+          />
+        </div>
+
         <div className="hero-top-meta">
           <span className="bracket">Autonomous Recovery</span>
           <span>Google GenAI / ADK / Firestore</span>
@@ -392,7 +415,7 @@ export default function App() {
             <br />
             <span className="hero-inline-pill">
               <ShieldCheck size={13} strokeWidth={1.75} aria-hidden="true" />
-              Unlost
+              Scout
             </span>
             To Lose
             <br />
@@ -425,7 +448,7 @@ export default function App() {
         </div>
       </section>
 
-      <section className="dark-band" aria-label="How Unlost Works">
+      <section className="dark-band" aria-label="How Scout Works">
         <div className="dark-band-inner">
           <div className="dark-step">
             <div className="dark-step-num">[ 01 INTAKE VISION ]</div>
@@ -633,7 +656,7 @@ export default function App() {
       <footer className="studio-footer">
         <div className="footer-grid">
           <div>
-            <p className="footer-col-title">Unlost Platform</p>
+            <p className="footer-col-title">Scout Platform</p>
             <p style={{ margin: 0, maxWidth: "360px" }}>
               Autonomous multi-agent lost and found recovery built with Google GenAI, Google ADK,
               Cloud Firestore, and Firebase Auth.
@@ -658,7 +681,7 @@ export default function App() {
           </div>
         </div>
         <div className="footer-giant-wordmark" aria-hidden="true">
-          UNLOST
+          SCOUT
         </div>
       </footer>
 
