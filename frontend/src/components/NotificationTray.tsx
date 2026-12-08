@@ -15,13 +15,13 @@ export const NotificationTray: React.FC<NotificationTrayProps> = ({
 
   return (
     <section className="stack-md" aria-labelledby="alerts-heading">
-      <div className="page-header" style={{ marginBottom: 0 }}>
+      <div className="section-heading-row" style={{ marginBottom: 0 }}>
         <div>
-          <h2 id="alerts-heading" className="page-title">
-            Alerts &amp; Updates
+          <h2 id="alerts-heading" className="section-heading">
+            Alerts <span className="hero-bracket">Live Feed</span>
           </h2>
-          <p className="page-hint">
-            {unreadCount} unread notification{unreadCount === 1 ? "" : "s"} for the active session.
+          <p className="section-sub">
+            {unreadCount} unread notification{unreadCount === 1 ? "" : "s"} for the active session
           </p>
         </div>
       </div>

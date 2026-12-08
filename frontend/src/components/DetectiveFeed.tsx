@@ -270,14 +270,11 @@ export const DetectiveFeed: React.FC<DetectiveFeedProps> = ({
       aria-label={activeTab === "found" ? "Found Feed" : "Lost Feed"}
     >
       {items.length === 0 ? (
-        <div
-          className="match-card"
-          style={{ gridColumn: "1 / -1", textAlign: "center", padding: "36px 16px" }}
-        >
-          <p style={{ margin: 0, color: "var(--text-secondary)" }}>
-            No {activeTab} reports match the active search or filters.
-          </p>
-        </div>
+            <div className="match-card" style={{ textAlign: "center", padding: "36px 16px" }}>
+              <p style={{ margin: 0, color: "var(--text-secondary)" }}>
+                No {activeTab} reports match the active search or filters.
+              </p>
+            </div>
       ) : (
         <AnimatePresence mode="popLayout">
           {items.map((item) => (
@@ -305,7 +302,7 @@ export const DetectiveFeed: React.FC<DetectiveFeedProps> = ({
               {item.type === "found" && item.image_thumbnail_b64 && (
                 <span className="privacy-pill">
                   <EyeOff size={12} strokeWidth={1.5} aria-hidden="true" />
-                  Privacy Blur
+                  <span className="bracket">Privacy Blur</span>
                 </span>
               )}
             </div>
