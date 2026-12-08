@@ -22,10 +22,17 @@ interface DetectiveFeedProps {
   matches: MatchPublic[];
   activeToken: string | null;
   activeItemId: string | null;
+  tokenByItemId: Record<string, string>;
+  ownedItemIds: Set<string>;
+  idToken: string | null;
   pinsByMatch: Record<string, string>;
   onClaimFoundItem: (item: ItemPublic) => void;
-  onStartVerification: (match: MatchPublic, mode?: "quiz" | "claim_pin") => void;
-  onOpenFinderModal: (match: MatchPublic) => void;
+  onStartVerification: (
+    match: MatchPublic,
+    mode?: "quiz" | "claim_pin",
+    overrideToken?: string,
+  ) => void;
+  onOpenFinderModal: (match: MatchPublic, finderToken?: string | null) => void;
   onPinIssued: (matchId: string, pin: string) => void;
   onHandoffConfirmed: (message: string) => void;
   isLoading?: boolean;
@@ -47,6 +54,9 @@ export const DetectiveFeed: React.FC<DetectiveFeedProps> = ({
   matches,
   activeToken,
   activeItemId,
+  tokenByItemId,
+  ownedItemIds,
+  idToken,
   pinsByMatch,
   onClaimFoundItem,
   onStartVerification,
@@ -117,8 +127,14 @@ export const DetectiveFeed: React.FC<DetectiveFeedProps> = ({
             {matches.map((match) => {
               const lostItem = itemById.get(match.lost_item_id);
               const foundItem = itemById.get(match.found_item_id);
-              const isOwner = Boolean(activeToken && activeItemId === match.lost_item_id);
-              const isFinder = Boolean(activeToken && activeItemId === match.found_item_id);
+              const ownerToken =
+                tokenByItemId[match.lost_item_id] ??
+                (activeItemId === match.lost_item_id ? activeToken : null);
+              const finderToken =
+                tokenByItemId[match.found_item_id] ??
+                (activeItemId === match.found_item_id ? activeToken : null);
+              const isOwner = Boolean(ownerToken) || ownedItemIds.has(match.lost_item_id);
+              const isFinder = Boolean(finderToken) || ownedItemIds.has(match.found_item_id);
 
               const vectorPct = Math.round(match.score_breakdown.vector * 100);
               const geoPct = Math.round(match.score_breakdown.geo * 100);
@@ -223,21 +239,22 @@ export const DetectiveFeed: React.FC<DetectiveFeedProps> = ({
                   </details>
 
                   <div className="row-wrap">
-                    {(match.status === "candidate" || match.status === "verifying") && isOwner && (
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        onClick={() => onStartVerification(match, "quiz")}
-                      >
-                        <ShieldCheck size={15} strokeWidth={1.5} aria-hidden="true" />
-                        Verify Ownership
-                      </button>
-                    )}
+                    {(match.status === "candidate" || match.status === "verifying") &&
+                      Boolean(ownerToken) && (
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          onClick={() => onStartVerification(match, "quiz", ownerToken ?? undefined)}
+                        >
+                          <ShieldCheck size={15} strokeWidth={1.5} aria-hidden="true" />
+                          Verify Ownership
+                        </button>
+                      )}
                     {match.status === "verifying" && isFinder && (
                       <button
                         type="button"
                         className="btn btn-outline"
-                        onClick={() => onOpenFinderModal(match)}
+                        onClick={() => onOpenFinderModal(match, finderToken)}
                       >
                         Review Appeal
                       </button>
@@ -286,11 +303,15 @@ export const DetectiveFeed: React.FC<DetectiveFeedProps> = ({
                                   className="pill-btn"
                                   disabled={handoffBusyId === match.id}
                                   onClick={async () => {
-                                    if (!activeToken) return;
+                                    if (!ownerToken && !idToken) return;
                                     setHandoffBusyId(match.id);
                                     setHandoffErrorByMatch((p) => ({ ...p, [match.id]: "" }));
                                     try {
-                                      const res = await api.claimPin(match.id, activeToken);
+                                      const res = await api.claimPin(
+                                        match.id,
+                                        ownerToken,
+                                        idToken,
+                                      );
                                       if (res.handoff_pin) {
                                         onPinIssued(match.id, res.handoff_pin);
                                       }
@@ -314,11 +335,11 @@ export const DetectiveFeed: React.FC<DetectiveFeedProps> = ({
                                 className="btn btn-primary"
                                 disabled={handoffBusyId === match.id}
                                 onClick={async () => {
-                                  if (!activeToken) return;
+                                  if (!ownerToken && !idToken) return;
                                   setHandoffBusyId(match.id);
                                   setHandoffErrorByMatch((p) => ({ ...p, [match.id]: "" }));
                                   try {
-                                    const res = await api.claimPin(match.id, activeToken);
+                                    const res = await api.claimPin(match.id, ownerToken, idToken);
                                     if (res.handoff_pin) {
                                       onPinIssued(match.id, res.handoff_pin);
                                     }
@@ -356,7 +377,7 @@ export const DetectiveFeed: React.FC<DetectiveFeedProps> = ({
                             setHandoffBusyId(match.id);
                             setHandoffErrorByMatch((p) => ({ ...p, [match.id]: "" }));
                             try {
-                              const tokenForCall = isOwner || isFinder ? activeToken : undefined;
+                              const tokenForCall = finderToken ?? ownerToken ?? undefined;
                               const res = await api.confirmHandoff(match.id, pin, tokenForCall);
                               setOtpInputs((p) => ({ ...p, [match.id]: "" }));
                               onHandoffConfirmed(res.message);
@@ -428,8 +449,18 @@ export const DetectiveFeed: React.FC<DetectiveFeedProps> = ({
             </div>
       ) : (
         <AnimatePresence mode="popLayout">
-          {items.map((item) => (
-            <SpotlightCard key={item.id} className="item-card">
+          {items.map((item) => {
+            const appealMatch =
+              item.type === "found"
+                ? matches.find((m) => m.found_item_id === item.id && m.status === "verifying")
+                : undefined;
+            const myFoundToken =
+              tokenByItemId[item.id] ?? (activeItemId === item.id ? activeToken : null);
+            const canReviewAppeal = Boolean(
+              appealMatch && (Boolean(myFoundToken) || ownedItemIds.has(item.id)),
+            );
+            return (
+              <SpotlightCard key={item.id} className="item-card">
               <div className="media-box">
               {item.image_thumbnail_b64 ? (
                 <img
@@ -460,7 +491,12 @@ export const DetectiveFeed: React.FC<DetectiveFeedProps> = ({
 
             <div className="card-body">
               <div className="meta-row">
-                <span className={`badge badge-${item.status}`}>{item.status}</span>
+                <div className="row-wrap" style={{ gap: "6px" }}>
+                  <span className={`badge badge-${item.status}`}>{item.status}</span>
+                  {appealMatch && (
+                    <span className="badge badge-verifying">Appeal Raised</span>
+                  )}
+                </div>
                 <span className="row-wrap" style={{ gap: "4px" }}>
                   <Clock size={12} strokeWidth={1.5} aria-hidden="true" />
                   {formatRelativeTime(item.event_timestamp)}
@@ -486,16 +522,29 @@ export const DetectiveFeed: React.FC<DetectiveFeedProps> = ({
             </div>
 
             <div className="card-footer">
-              {item.type === "found" && item.status !== "recovered" && (
+              {canReviewAppeal && appealMatch ? (
                 <button
                   type="button"
                   className="btn btn-primary"
                   style={{ width: "100%" }}
-                  onClick={() => onClaimFoundItem(item)}
+                  onClick={() => onOpenFinderModal(appealMatch, myFoundToken)}
                 >
                   <ShieldCheck size={15} strokeWidth={1.5} aria-hidden="true" />
-                  Claim &amp; Verify
+                  Review Appeal
                 </button>
+              ) : (
+                item.type === "found" &&
+                item.status !== "recovered" && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    style={{ width: "100%" }}
+                    onClick={() => onClaimFoundItem(item)}
+                  >
+                    <ShieldCheck size={15} strokeWidth={1.5} aria-hidden="true" />
+                    Claim &amp; Verify
+                  </button>
+                )
               )}
 
               {item.type === "lost" && (
@@ -556,8 +605,9 @@ export const DetectiveFeed: React.FC<DetectiveFeedProps> = ({
                 </>
               )}
             </div>
-          </SpotlightCard>
-          ))}
+              </SpotlightCard>
+            );
+          })}
         </AnimatePresence>
       )}
     </section>

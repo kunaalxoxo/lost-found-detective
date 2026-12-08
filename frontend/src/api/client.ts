@@ -170,12 +170,19 @@ export const api = {
     return requestJson<ItemPublic[]>(`/api/items${suffix}`);
   },
   listMatches: () => requestJson<MatchPublic[]>("/api/matches"),
-  createItem: (payload: Record<string, unknown>) =>
-    requestJson<ItemCreateResponse>("/api/items", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+  getMyItemIds: (idToken: string) =>
+    requestJson<string[]>("/api/items/my-ids", {
+      headers: { Authorization: `Bearer ${idToken}` },
     }),
+  createItem: (payload: Record<string, unknown>, idToken?: string | null) => {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (idToken) headers.Authorization = `Bearer ${idToken}`;
+    return requestJson<ItemCreateResponse>("/api/items", {
+      method: "POST",
+      headers,
+      body: JSON.stringify(payload),
+    });
+  },
   listComments: (itemId: string) =>
     requestJson<SightingComment[]>(`/api/items/${itemId}/comments`),
   addComment: (itemId: string, authorAlias: string, message: string) =>
@@ -184,10 +191,14 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ author_alias: authorAlias, message }),
     }),
-  claimFoundItem: (itemId: string) =>
-    requestJson<ClaimFoundResponse>(`/api/items/${itemId}/claim`, {
+  claimFoundItem: (itemId: string, idToken?: string | null) => {
+    const headers: Record<string, string> = {};
+    if (idToken) headers.Authorization = `Bearer ${idToken}`;
+    return requestJson<ClaimFoundResponse>(`/api/items/${itemId}/claim`, {
       method: "POST",
-    }),
+      headers,
+    });
+  },
   startVerification: (matchId: string, token: string) =>
     requestJson<VerificationStartResponse>(`/api/verifications/${matchId}/start`, {
       method: "POST",
@@ -218,23 +229,42 @@ export const api = {
         body: JSON.stringify({ note }),
       },
     ),
-  finderDecision: (matchId: string, token: string, approved: boolean) =>
-    requestJson<{ match_id: string; status: string; message: string }>(
+  getAppealDetails: (matchId: string, token?: string | null, idToken?: string | null) => {
+    const headers: Record<string, string> = {};
+    if (token) headers["X-Reporter-Token"] = token;
+    if (idToken) headers.Authorization = `Bearer ${idToken}`;
+    return requestJson<{ match_id: string; status: string; appeal_note: string | null }>(
+      `/api/verifications/${matchId}/appeal`,
+      { headers },
+    );
+  },
+  finderDecision: (
+    matchId: string,
+    token: string | null,
+    approved: boolean,
+    idToken?: string | null,
+  ) => {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (token) headers["X-Reporter-Token"] = token;
+    if (idToken) headers.Authorization = `Bearer ${idToken}`;
+    return requestJson<{ match_id: string; status: string; message: string }>(
       `/api/verifications/${matchId}/finder-decision`,
       {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Reporter-Token": token,
-        },
+        headers,
         body: JSON.stringify({ approved }),
       },
-    ),
-  claimPin: (matchId: string, token: string) =>
-    requestJson<VerificationSubmitResponse>(`/api/verifications/${matchId}/claim-pin`, {
+    );
+  },
+  claimPin: (matchId: string, token?: string | null, idToken?: string | null) => {
+    const headers: Record<string, string> = {};
+    if (token) headers["X-Reporter-Token"] = token;
+    if (idToken) headers.Authorization = `Bearer ${idToken}`;
+    return requestJson<VerificationSubmitResponse>(`/api/verifications/${matchId}/claim-pin`, {
       method: "POST",
-      headers: { "X-Reporter-Token": token },
-    }),
+      headers,
+    });
+  },
   confirmHandoff: (matchId: string, pin: string, token?: string | null) => {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (token) {
@@ -263,13 +293,19 @@ export const api = {
       },
       body: JSON.stringify({ mode, note: note?.trim() || null }),
     }),
-  listNotifications: (token: string) =>
-    requestJson<NotificationItem[]>("/api/notifications", {
-      headers: { "X-Reporter-Token": token },
-    }),
-  markNotificationRead: (id: string, token: string) =>
-    requestJson<NotificationItem>(`/api/notifications/${id}/read`, {
+  listNotifications: (token?: string | null, idToken?: string | null) => {
+    const headers: Record<string, string> = {};
+    if (token) headers["X-Reporter-Token"] = token;
+    if (idToken) headers.Authorization = `Bearer ${idToken}`;
+    return requestJson<NotificationItem[]>("/api/notifications", { headers });
+  },
+  markNotificationRead: (id: string, token?: string | null, idToken?: string | null) => {
+    const headers: Record<string, string> = {};
+    if (token) headers["X-Reporter-Token"] = token;
+    if (idToken) headers.Authorization = `Bearer ${idToken}`;
+    return requestJson<NotificationItem>(`/api/notifications/${id}/read`, {
       method: "PATCH",
-      headers: { "X-Reporter-Token": token },
-    }),
+      headers,
+    });
+  },
 };

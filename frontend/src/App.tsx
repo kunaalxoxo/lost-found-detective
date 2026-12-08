@@ -21,6 +21,7 @@ import { MultiStepLoader } from "./components/ui/MultiStepLoader";
 import { SearchBar } from "./components/ui/SearchBar";
 import CircularText from "./components/ui/CircularText";
 import {
+  getFirebaseIdToken,
   initFirebaseAuth,
   signInWithGoogle,
   signOutGoogle,
@@ -94,18 +95,27 @@ export default function App() {
     token: string;
     mode: "quiz" | "claim_pin";
   } | null>(null);
-  const [finderModalMatch, setFinderModalMatch] = useState<MatchPublic | null>(null);
+  const [finderModalState, setFinderModalState] = useState<{
+    match: MatchPublic;
+    finderToken: string | null;
+  } | null>(null);
   const [pinsByMatch, setPinsByMatch] = useState<Record<string, string>>(loadMatchPins);
   const [lastPin, setLastPin] = useState<string | null>(null);
 
   const [firebaseAuth, setFirebaseAuth] = useState<Auth | null>(null);
   const [googleAuthEnabled, setGoogleAuthEnabled] = useState(false);
   const [googleUser, setGoogleUser] = useState<User | null>(null);
+  const [googleIdToken, setGoogleIdToken] = useState<string | null>(null);
+  const [ownedItemIds, setOwnedItemIds] = useState<Set<string>>(() => new Set());
   const [scrolled, setScrolled] = useState(false);
   const [storageBackend, setStorageBackend] = useState<"memory" | "firestore" | null>(null);
 
   const workspaceRef = useRef<HTMLElement>(null);
 
+  const tokenByItemId: Record<string, string> = {};
+  for (const rep of submittedReports) {
+    tokenByItemId[rep.itemId] = rep.token;
+  }
   const selectedCustom = activePersonaKey.startsWith("custom:")
     ? submittedReports.find((r) => `custom:${r.itemId}` === activePersonaKey) ?? null
     : null;
@@ -117,6 +127,10 @@ export default function App() {
   const activeItemId = selectedCustom
     ? selectedCustom.itemId
     : (personas[activePersonaKey]?.item_id ?? null);
+
+  if (activeItemId && activeToken && !tokenByItemId[activeItemId]) {
+    tokenByItemId[activeItemId] = activeToken;
+  }
 
   const unreadCount = notifications.filter((n) => !n.read).length;
   const activeMatches = matches.filter(
@@ -222,27 +236,106 @@ export default function App() {
     };
   }, [refreshCoreData]);
 
-  // Auto-refresh feed when user switches back to this browser tab/account
+  const refreshNotifications = useCallback(async () => {
+    const tokens = Array.from(
+      new Set([activeToken, ...submittedReports.map((r) => r.token)].filter(Boolean) as string[]),
+    );
+    if (tokens.length === 0 && !googleIdToken) {
+      setNotifications([]);
+      return;
+    }
+    try {
+      const results =
+        tokens.length > 0
+          ? await Promise.all(
+              tokens.map((tok, idx) =>
+                api
+                  .listNotifications(tok, idx === 0 ? googleIdToken : null)
+                  .catch(() => [] as NotificationItem[]),
+              ),
+            )
+          : [await api.listNotifications(null, googleIdToken).catch(() => [] as NotificationItem[])];
+      const byId = new Map<string, NotificationItem>();
+      for (const batch of results) {
+        for (const n of batch) {
+          byId.set(n.id, n);
+        }
+      }
+      const merged = Array.from(byId.values()).sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+      );
+      setNotifications(merged);
+    } catch {
+      // handled cleanly
+    }
+  }, [activeToken, submittedReports, googleIdToken]);
+
   useEffect(() => {
-    function handleFocus() {
+    let cancelled = false;
+    if (!googleUser) {
+      setGoogleIdToken(null);
+      setOwnedItemIds(new Set());
+      return;
+    }
+    void getFirebaseIdToken(googleUser).then(async (tok) => {
+      if (cancelled) return;
+      setGoogleIdToken(tok);
+      if (tok) {
+        try {
+          const ids = await api.getMyItemIds(tok);
+          if (!cancelled) setOwnedItemIds(new Set(ids));
+        } catch {
+          // ignore
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [googleUser]);
+
+  // Auto-refresh feed & appeals across sessions on focus or gentle 10s interval
+  useEffect(() => {
+    function handleRefresh() {
       void refreshCoreData();
       void fetchFilteredItems(activeTab, searchQuery, zoneFilter, categoryFilter, statusFilter);
+      void refreshNotifications();
+      if (googleIdToken) {
+        void api
+          .getMyItemIds(googleIdToken)
+          .then((ids) => setOwnedItemIds(new Set(ids)))
+          .catch(() => {});
+      }
     }
-    window.addEventListener("focus", handleFocus);
-    return () => window.removeEventListener("focus", handleFocus);
-  }, [activeTab, searchQuery, zoneFilter, categoryFilter, statusFilter, fetchFilteredItems, refreshCoreData]);
+    window.addEventListener("focus", handleRefresh);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        handleRefresh();
+      }
+    }, 10000);
+    return () => {
+      window.removeEventListener("focus", handleRefresh);
+      window.clearInterval(timer);
+    };
+  }, [
+    activeTab,
+    searchQuery,
+    zoneFilter,
+    categoryFilter,
+    statusFilter,
+    googleIdToken,
+    fetchFilteredItems,
+    refreshCoreData,
+    refreshNotifications,
+  ]);
 
   useEffect(() => {
     void fetchFilteredItems(activeTab, searchQuery, zoneFilter, categoryFilter, statusFilter);
   }, [activeTab, searchQuery, zoneFilter, categoryFilter, statusFilter, fetchFilteredItems]);
 
   useEffect(() => {
-    if (!activeToken) {
-      setNotifications([]);
-      return;
-    }
-    void api.listNotifications(activeToken).then(setNotifications);
-  }, [activeToken]);
+    void refreshNotifications();
+  }, [refreshNotifications]);
 
   function handleCreated(res: ItemCreateResponse) {
     const prefix = res.item.type === "lost" ? "My Lost" : "My Found";
@@ -279,7 +372,7 @@ export default function App() {
       }
     }
     try {
-      const res = await api.claimFoundItem(item.id);
+      const res = await api.claimFoundItem(item.id, googleIdToken);
       saveSessionReport({
         label: `Claim: ${item.title}`,
         type: "lost",
@@ -287,6 +380,12 @@ export default function App() {
         token: res.claimant_token,
       });
       await refreshCoreData();
+      if (googleIdToken) {
+        void api
+          .getMyItemIds(googleIdToken)
+          .then((ids) => setOwnedItemIds(new Set(ids)))
+          .catch(() => {});
+      }
       setVerifyState({ matchId: res.match.id, token: res.claimant_token, mode: "quiz" });
     } catch (err) {
       setStatusBanner(err instanceof Error ? err.message : "Could not initiate claim.");
@@ -303,16 +402,30 @@ export default function App() {
     setActiveTab("matches");
     void refreshCoreData();
     void fetchFilteredItems(activeTab, searchQuery, zoneFilter, categoryFilter, statusFilter);
-    if (activeToken) {
-      void api.listNotifications(activeToken).then(setNotifications);
-    }
+    void refreshNotifications();
   }
 
   async function handleMarkRead(id: string) {
-    if (!activeToken) return;
-    await api.markNotificationRead(id, activeToken);
-    const updated = await api.listNotifications(activeToken);
-    setNotifications(updated);
+    const tokens = Array.from(
+      new Set([activeToken, ...submittedReports.map((r) => r.token)].filter(Boolean) as string[]),
+    );
+    for (const tok of tokens) {
+      try {
+        await api.markNotificationRead(id, tok, googleIdToken);
+        await refreshNotifications();
+        return;
+      } catch {
+        // try next token
+      }
+    }
+    if (googleIdToken) {
+      try {
+        await api.markNotificationRead(id, null, googleIdToken);
+        await refreshNotifications();
+      } catch {
+        // ignore
+      }
+    }
   }
 
   return (
@@ -742,14 +855,24 @@ export default function App() {
               matches={activeMatches}
               activeToken={activeToken}
               activeItemId={activeItemId}
+              tokenByItemId={tokenByItemId}
+              ownedItemIds={ownedItemIds}
+              idToken={googleIdToken}
               pinsByMatch={pinsByMatch}
               onClaimFoundItem={(item) => void handleClaimFoundItem(item)}
-              onStartVerification={(match, mode = "quiz") => {
-                if (activeToken) {
-                  setVerifyState({ matchId: match.id, token: activeToken, mode });
+              onStartVerification={(match, mode = "quiz", overrideToken) => {
+                const tok =
+                  overrideToken ?? tokenByItemId[match.lost_item_id] ?? activeToken;
+                if (tok) {
+                  setVerifyState({ matchId: match.id, token: tok, mode });
                 }
               }}
-              onOpenFinderModal={(match) => setFinderModalMatch(match)}
+              onOpenFinderModal={(match, finderToken) =>
+                setFinderModalState({
+                  match,
+                  finderToken: finderToken ?? tokenByItemId[match.found_item_id] ?? null,
+                })
+              }
               onPinIssued={(matchId, pin) => {
                 saveMatchPin(matchId, pin);
               }}
@@ -757,9 +880,7 @@ export default function App() {
                 setStatusBanner(msg);
                 setLastPin(null);
                 void refreshCoreData();
-                if (activeToken) {
-                  void api.listNotifications(activeToken).then(setNotifications);
-                }
+                void refreshNotifications();
               }}
               isLoading={isFeedLoading}
             />
@@ -804,9 +925,15 @@ export default function App() {
           initialType={reportModalType}
           safeZones={safeZones}
           contactEmail={googleUser?.email ?? null}
+          idToken={googleIdToken}
           onClose={() => setReportModalType(null)}
           onSubmittingChange={setIsSubmittingReport}
-          onCreated={handleCreated}
+          onCreated={(res) => {
+            handleCreated(res);
+            if (googleIdToken) {
+              setOwnedItemIds((prev) => new Set(prev).add(res.item.id));
+            }
+          }}
         />
       )}
 
@@ -828,16 +955,17 @@ export default function App() {
         />
       )}
 
-      {finderModalMatch && activeToken && (
+      {finderModalState && (finderModalState.finderToken || googleIdToken) && (
         <RecoveryCard
-          matchId={finderModalMatch.id}
-          matchStatus={finderModalMatch.status}
-          finderToken={activeToken}
-          onClose={() => setFinderModalMatch(null)}
+          matchId={finderModalState.match.id}
+          matchStatus={finderModalState.match.status}
+          finderToken={finderModalState.finderToken}
+          idToken={googleIdToken}
+          onClose={() => setFinderModalState(null)}
           onUpdated={(msg) => {
             setStatusBanner(msg);
             void refreshCoreData();
-            void api.listNotifications(activeToken).then(setNotifications);
+            void refreshNotifications();
           }}
         />
       )}

@@ -14,6 +14,7 @@ interface ReportFormProps {
   initialType: "lost" | "found";
   safeZones: SafeZone[];
   contactEmail?: string | null;
+  idToken?: string | null;
   onClose: () => void;
   onSubmittingChange: (active: boolean) => void;
   onCreated: (res: ItemCreateResponse) => void;
@@ -23,6 +24,7 @@ export const ReportForm: React.FC<ReportFormProps> = ({
   initialType,
   safeZones,
   contactEmail,
+  idToken,
   onClose,
   onSubmittingChange,
   onCreated,
@@ -85,21 +87,24 @@ export const ReportForm: React.FC<ReportFormProps> = ({
         type === "found"
           ? customQuestions.filter((q) => q.prompt.trim().length >= 5 && q.expected_answer.trim())
           : [];
-      const res = await api.createItem({
-        type,
-        title: title.trim() || null,
-        user_description: description.trim(),
-        location: {
-          label: activeZone.name,
-          lat: coords.lat,
-          lng: coords.lng,
+      const res = await api.createItem(
+        {
+          type,
+          title: title.trim() || null,
+          user_description: description.trim(),
+          location: {
+            label: activeZone.name,
+            lat: coords.lat,
+            lng: coords.lng,
+          },
+          event_timestamp: new Date(timestamp).toISOString(),
+          image_b64: imageData?.dataUrl ?? null,
+          image_mime_type: imageData?.mimeType ?? null,
+          contact_channel: contactEmail ?? null,
+          custom_questions: validCustom,
         },
-        event_timestamp: new Date(timestamp).toISOString(),
-        image_b64: imageData?.dataUrl ?? null,
-        image_mime_type: imageData?.mimeType ?? null,
-        contact_channel: contactEmail ?? null,
-        custom_questions: validCustom,
-      });
+        idToken,
+      );
       onCreated(res);
       onClose();
     } catch (err) {

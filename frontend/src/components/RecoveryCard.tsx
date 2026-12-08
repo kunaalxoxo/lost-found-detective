@@ -5,7 +5,8 @@ import { api } from "../api/client";
 interface RecoveryCardProps {
   matchId: string;
   matchStatus: string;
-  finderToken: string;
+  finderToken?: string | null;
+  idToken?: string | null;
   onClose: () => void;
   onUpdated: (msg: string) => void;
 }
@@ -13,11 +14,13 @@ interface RecoveryCardProps {
 export const RecoveryCard: React.FC<RecoveryCardProps> = ({
   matchId,
   matchStatus,
-  finderToken,
+  finderToken = null,
+  idToken = null,
   onClose,
   onUpdated,
 }) => {
   const [pin, setPin] = useState("");
+  const [appealNote, setAppealNote] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -25,12 +28,28 @@ export const RecoveryCard: React.FC<RecoveryCardProps> = ({
 
   useEffect(() => {
     closeBtnRef.current?.focus();
+    let active = true;
+    if (matchStatus === "verifying") {
+      api
+        .getAppealDetails(matchId, finderToken, idToken)
+        .then((res) => {
+          if (active && res.appeal_note) {
+            setAppealNote(res.appeal_note);
+          }
+        })
+        .catch(() => {
+          // fallback: user can still inspect alerts
+        });
+    }
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
     }
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+    return () => {
+      active = false;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [matchId, matchStatus, finderToken, idToken, onClose]);
 
   async function handleConfirm(e: React.FormEvent) {
     e.preventDefault();
@@ -51,7 +70,7 @@ export const RecoveryCard: React.FC<RecoveryCardProps> = ({
     setSubmitting(true);
     setError(null);
     try {
-      const res = await api.finderDecision(matchId, finderToken, approved);
+      const res = await api.finderDecision(matchId, finderToken, approved, idToken);
       setStatusMsg(res.message);
       onUpdated(res.message);
     } catch (err) {
@@ -99,10 +118,26 @@ export const RecoveryCard: React.FC<RecoveryCardProps> = ({
 
         {isReviewMode ? (
           <div className="stack-md">
-            <p style={{ margin: 0, fontSize: "13.5px", color: "var(--text-secondary)" }}>
-              Review the claimant&apos;s appeal note in your Alerts tab, then approve or decline
-              their ownership claim.
-            </p>
+            {appealNote ? (
+              <div
+                style={{
+                  padding: "12px",
+                  background: "var(--bg-canvas)",
+                  border: "1px solid var(--border-subtle)",
+                  fontSize: "13.5px",
+                }}
+              >
+                <div className="bracket" style={{ marginBottom: "6px" }}>
+                  Claimant Appeal Note
+                </div>
+                <p style={{ margin: 0 }}>{appealNote}</p>
+              </div>
+            ) : (
+              <p style={{ margin: 0, fontSize: "13.5px", color: "var(--text-secondary)" }}>
+                Review the claimant&apos;s appeal note in your Alerts tab, then approve or decline
+                their ownership claim.
+              </p>
+            )}
             <div className="row-wrap">
               <button
                 type="button"

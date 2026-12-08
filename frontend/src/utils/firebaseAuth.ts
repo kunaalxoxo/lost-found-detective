@@ -70,3 +70,12 @@ export async function signOutGoogle(auth: Auth): Promise<void> {
 export function subscribeAuthState(auth: Auth, cb: (user: User | null) => void): () => void {
   return onAuthStateChanged(auth, cb);
 }
+
+export async function getFirebaseIdToken(user: User | null): Promise<string | null> {
+  if (!user) return null;
+  try {
+    return await user.getIdToken();
+  } catch {
+    return null;
+  }
+}

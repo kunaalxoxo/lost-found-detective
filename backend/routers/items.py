@@ -7,7 +7,7 @@ import re
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 
 from backend.agents.orchestrator import DetectiveOrchestrator
 from backend.config import Settings
@@ -40,6 +40,7 @@ from backend.services.security import (
     normalize_private_webp,
     sanitize_text,
     validate_and_decode_image,
+    verify_firebase_bearer_token,
 )
 
 router = APIRouter(prefix="/api/items", tags=["items"])
@@ -55,6 +56,21 @@ def _keyword_boost(query: str, item: ItemInternalRecord) -> float:
     ).lower()
     hits = sum(1 for tok in tokens if tok in haystack)
     return 0.25 * (hits / len(tokens))
+
+
+@router.get("/my-ids", response_model=list[str])
+async def list_my_item_ids(
+    authorization: str | None = Header(default=None),
+    repo: RepositoryProtocol = Depends(get_repo),
+) -> list[str]:
+    """Return item IDs belonging to the authenticated Google/Firebase user's verified email."""
+    verified_email = verify_firebase_bearer_token(authorization)
+    if not verified_email:
+        return []
+    records = await repo.list_items()
+    return [
+        r.id for r in records if (r.contact_channel or "").strip().lower() == verified_email
+    ]
 
 
 @router.get("", response_model=list[ItemPublicDTO])
@@ -116,11 +132,13 @@ async def list_items(
 )
 async def create_item(
     payload: ItemCreateRequest,
+    authorization: str | None = Header(default=None),
     repo: RepositoryProtocol = Depends(get_repo),
     orchestrator: DetectiveOrchestrator = Depends(get_orchestrator),
     settings: Settings = Depends(get_app_settings),
 ) -> ItemCreateResponse:
     """Create a lost or found report and run IntakeVision + DetectiveMatcher synchronously."""
+    verified_email = verify_firebase_bearer_token(authorization)
     raw_bytes: bytes | None = None
     verified_mime: str | None = None
     public_thumb: str | None = None
@@ -171,7 +189,10 @@ async def create_item(
         custom_questions=clean_custom_qs,
         created_at=now,
         reporter_token_hash=hash_token(reporter_token),
-        contact_channel=sanitize_text(payload.contact_channel) if payload.contact_channel else None,
+        contact_channel=(
+            verified_email
+            or (sanitize_text(payload.contact_channel).lower() if payload.contact_channel else None)
+        ),
     )
 
     # Run IntakeVisionAgent -> DetectiveMatcherAgent synchronously (Cloud Run safe)
@@ -246,10 +267,12 @@ async def add_item_comment(
 )
 async def claim_found_item(
     item_id: str,
+    authorization: str | None = Header(default=None),
     repo: RepositoryProtocol = Depends(get_repo),
     settings: Settings = Depends(get_app_settings),
 ) -> ClaimFoundResponse:
     """Create an on-demand claim match from the Found Feed so the user can verify directly."""
+    verified_email = verify_firebase_bearer_token(authorization)
     found_item = await repo.get_item(item_id)
     if not found_item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found.")
@@ -281,6 +304,7 @@ async def claim_found_item(
         embedding=found_item.embedding,
         embedding_hash=found_item.embedding_hash,
         reporter_token_hash=hash_token(claimant_token),
+        contact_channel=verified_email,
     )
     await repo.save_item(shadow_lost)
 

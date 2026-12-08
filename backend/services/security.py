@@ -7,11 +7,15 @@ import binascii
 import hashlib
 import hmac
 import io
+import json
+import os
 import re
 import secrets
 import time
 from collections import defaultdict, deque
 
+from google.auth.transport import requests as google_requests
+from google.oauth2 import id_token as google_id_token
 from PIL import Image, ImageFilter, UnidentifiedImageError
 
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024  # 2 MB hard cap
@@ -164,3 +168,46 @@ class InMemoryRateLimiter:
             return False
         bucket.append(now)
         return True
+
+
+_GOOGLE_AUTH_REQUEST = google_requests.Request()
+
+
+def _resolve_firebase_project_id() -> str | None:
+    for env_key in ("VITE_FIREBASE_PROJECT_ID", "GOOGLE_CLOUD_PROJECT", "GCP_PROJECT"):
+        val = os.environ.get(env_key, "").strip()
+        if val:
+            return val
+    sa_json = os.environ.get("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip()
+    if sa_json:
+        try:
+            parsed = json.loads(sa_json)
+            if isinstance(parsed, dict) and parsed.get("project_id"):
+                return str(parsed["project_id"]).strip()
+        except ValueError:
+            pass
+    return None
+
+
+def verify_firebase_bearer_token(authorization: str | None) -> str | None:
+    """Verify a Firebase Auth ID token and return its verified lowercase email, or None."""
+    if not authorization or not authorization.lower().startswith("bearer "):
+        return None
+    raw_token = authorization.split(" ", 1)[1].strip()
+    if not raw_token:
+        return None
+    project_id = _resolve_firebase_project_id()
+    if not project_id:
+        return None
+    try:
+        decoded = google_id_token.verify_firebase_token(
+            raw_token,
+            _GOOGLE_AUTH_REQUEST,
+            audience=project_id,
+        )
+    except Exception:
+        return None
+    if not decoded or not decoded.get("email_verified"):
+        return None
+    email = str(decoded.get("email", "")).strip().lower()
+    return email or None

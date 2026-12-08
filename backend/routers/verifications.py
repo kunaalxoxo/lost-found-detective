@@ -36,6 +36,7 @@ from backend.services.security import (
     hash_pin,
     hash_token,
     sanitize_text,
+    verify_firebase_bearer_token,
     verify_pin,
     verify_reporter_token,
 )
@@ -329,6 +330,51 @@ async def submit_appeal(
     )
 
 
+@router.get("/{match_id}/appeal")
+async def get_appeal_details(
+    match_id: str,
+    x_reporter_token: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
+    repo: RepositoryProtocol = Depends(get_repo),
+    settings: Settings = Depends(get_app_settings),
+) -> dict[str, object]:
+    """Return the private appeal note for the match finder or claimant."""
+    match = await repo.get_match(match_id)
+    if not match:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Match not found.")
+
+    found_item = await repo.get_item(match.found_item_id)
+    lost_item = await repo.get_item(match.lost_item_id)
+    verified_email = verify_firebase_bearer_token(authorization)
+
+    has_token = bool(
+        x_reporter_token
+        and (
+            verify_reporter_token(x_reporter_token, match.found_item_id, settings.hmac_secret)
+            or verify_reporter_token(x_reporter_token, match.lost_item_id, settings.hmac_secret)
+        )
+    )
+    has_google = bool(
+        verified_email
+        and (
+            (found_item and (found_item.contact_channel or "").strip().lower() == verified_email)
+            or (lost_item and (lost_item.contact_channel or "").strip().lower() == verified_email)
+        )
+    )
+    if not (has_token or has_google):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Valid finder or owner authentication required.",
+        )
+
+    verification = await repo.get_verification_by_match(match_id)
+    return {
+        "match_id": match_id,
+        "status": verification.status if verification else "none",
+        "appeal_note": verification.appeal_note if verification else None,
+    }
+
+
 @router.post(
     "/{match_id}/finder-decision",
     response_model=FinderDecisionResponse,
@@ -338,6 +384,7 @@ async def finder_decision(
     match_id: str,
     payload: FinderDecisionRequest,
     x_reporter_token: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
     repo: RepositoryProtocol = Depends(get_repo),
     orchestrator: DetectiveOrchestrator = Depends(get_orchestrator),
     settings: Settings = Depends(get_app_settings),
@@ -347,12 +394,23 @@ async def finder_decision(
     if not match:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Match not found.")
 
-    if not x_reporter_token or not verify_reporter_token(
-        x_reporter_token, match.found_item_id, settings.hmac_secret
-    ):
+    found_item = await repo.get_item(match.found_item_id)
+    lost_item = await repo.get_item(match.lost_item_id)
+    if not found_item or not lost_item:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item records missing.")
+
+    has_token = bool(
+        x_reporter_token
+        and verify_reporter_token(x_reporter_token, match.found_item_id, settings.hmac_secret)
+    )
+    verified_email = verify_firebase_bearer_token(authorization)
+    has_google = bool(
+        verified_email and (found_item.contact_channel or "").strip().lower() == verified_email
+    )
+    if not (has_token or has_google):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Valid found-item X-Reporter-Token header is required.",
+            detail="Valid found-item X-Reporter-Token or Google account authorization is required.",
         )
 
     verification = await repo.get_verification_by_match(match_id)
@@ -361,11 +419,6 @@ async def finder_decision(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Match is not awaiting manual review.",
         )
-
-    found_item = await repo.get_item(match.found_item_id)
-    lost_item = await repo.get_item(match.lost_item_id)
-    if not found_item or not lost_item:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item records missing.")
 
     now = datetime.now(UTC)
     if not payload.approved:
@@ -459,6 +512,7 @@ async def finder_decision(
 async def claim_handoff_pin(
     match_id: str,
     x_reporter_token: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
     repo: RepositoryProtocol = Depends(get_repo),
     settings: Settings = Depends(get_app_settings),
 ) -> VerificationSubmitResponse:
@@ -467,12 +521,21 @@ async def claim_handoff_pin(
     if not match:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Match not found.")
 
-    if not x_reporter_token or not verify_reporter_token(
-        x_reporter_token, match.lost_item_id, settings.hmac_secret
-    ):
+    lost_item = await repo.get_item(match.lost_item_id)
+    verified_email = verify_firebase_bearer_token(authorization)
+    has_token = bool(
+        x_reporter_token
+        and verify_reporter_token(x_reporter_token, match.lost_item_id, settings.hmac_secret)
+    )
+    has_google = bool(
+        verified_email
+        and lost_item
+        and (lost_item.contact_channel or "").strip().lower() == verified_email
+    )
+    if not (has_token or has_google):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Valid lost-item X-Reporter-Token header is required.",
+            detail="Valid lost-item X-Reporter-Token or Google account authorization is required.",
         )
 
     verification = await repo.get_verification_by_match(match_id)

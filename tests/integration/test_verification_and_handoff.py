@@ -323,3 +323,88 @@ def test_handoff_mode_pickup_and_delivery_flow(client: TestClient) -> None:
     )
     assert cross_confirm.status_code == 200
     assert cross_confirm.json()["status"] == "recovered"
+
+
+def test_google_finder_sees_appeal_and_approves_across_sessions(
+    client: TestClient,
+    monkeypatch,
+) -> None:
+    now = datetime.now(UTC)
+    found_res = client.post(
+        "/api/items",
+        json={
+            "type": "found",
+            "title": "Black Leather Backpack",
+            "user_description": "Found black leather backpack in Engineering Quad.",
+            "location": {"label": "Engineering Quad Front Desk", "lat": 37.4292, "lng": -122.1731},
+            "event_timestamp": now.isoformat(),
+            "contact_channel": "finder.person@campus.edu",
+            "custom_questions": [
+                {
+                    "prompt": "What keytag color is clipped inside?",
+                    "expected_answer": "Neon green silicone keytag",
+                }
+            ],
+        },
+    )
+    assert found_res.status_code == 201
+    found_id = found_res.json()["item"]["id"]
+
+    claim = client.post(f"/api/items/{found_id}/claim").json()
+    match_id = claim["match"]["id"]
+    owner_token = claim["claimant_token"]
+
+    questions = client.post(
+        f"/api/verifications/{match_id}/start",
+        headers={"X-Reporter-Token": owner_token},
+    ).json()["questions"]
+    wrong = {"answers": [{"question_id": q["id"], "answer": "no idea"} for q in questions]}
+    client.post(
+        f"/api/verifications/{match_id}/submit",
+        headers={"X-Reporter-Token": owner_token},
+        json=wrong,
+    )
+    client.post(
+        f"/api/verifications/{match_id}/submit",
+        headers={"X-Reporter-Token": owner_token},
+        json=wrong,
+    )
+    appeal_resp = client.post(
+        f"/api/verifications/{match_id}/appeal",
+        headers={"X-Reporter-Token": owner_token},
+        json={"note": "It has my initials K.S. stamped inside the front flap."},
+    )
+    assert appeal_resp.status_code == 200
+
+    # Unauthenticated appeal read fails
+    assert client.get(f"/api/verifications/{match_id}/appeal").status_code == 401
+
+    # Mock verified Firebase Google bearer token for the Finder on another device/session
+    def _mock_verify(auth_header: str | None) -> str | None:
+        if auth_header == "Bearer fake-google-finder-jwt":
+            return "finder.person@campus.edu"
+        return None
+
+    monkeypatch.setattr("backend.routers.items.verify_firebase_bearer_token", _mock_verify)
+    monkeypatch.setattr("backend.routers.notifications.verify_firebase_bearer_token", _mock_verify)
+    monkeypatch.setattr("backend.routers.verifications.verify_firebase_bearer_token", _mock_verify)
+
+    bearer = {"Authorization": "Bearer fake-google-finder-jwt"}
+    my_ids = client.get("/api/items/my-ids", headers=bearer).json()
+    assert found_id in my_ids
+
+    notifs = client.get("/api/notifications", headers=bearer).json()
+    assert any(
+        n["event_type"] == "appeal_submitted" and "K.S." in n["message"] for n in notifs
+    )
+
+    appeal_details = client.get(f"/api/verifications/{match_id}/appeal", headers=bearer).json()
+    assert appeal_details["appeal_note"] == "It has my initials K.S. stamped inside the front flap."
+
+    approve = client.post(
+        f"/api/verifications/{match_id}/finder-decision",
+        headers=bearer,
+        json={"approved": True},
+    )
+    assert approve.status_code == 200
+    assert approve.json()["status"] == "passed"
