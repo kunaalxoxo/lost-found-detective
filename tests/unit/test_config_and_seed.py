@@ -51,3 +51,24 @@ async def test_seed_demo_data_is_idempotent_across_cold_starts() -> None:
     assert count_after_run1 == count_after_run2
     assert await repo.get_item(DEMO_LOST_ID) is not None
     assert tokens_run1 == tokens_run2
+
+
+def test_vercel_entrypoint_imports_and_initializes_without_lifespan() -> None:
+    from fastapi.testclient import TestClient
+
+    from api.index import app
+
+    # Simulate serverless invocation without running ASGI lifespan context
+    tc = TestClient(app)
+    resp = tc.get("/api/health")
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "ok"
+
+
+def test_settings_accepts_inline_firebase_service_account_json(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("FIREBASE_SERVICE_ACCOUNT_JSON", '  {"project_id": "demo-proj"}  ')
+    settings = Settings(hmac_secret="prod-secret-value-at-least-32-chars")
+    settings.resolve_secrets()
+    assert settings.firebase_service_account_json == '{"project_id": "demo-proj"}'

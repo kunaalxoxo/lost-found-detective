@@ -158,12 +158,31 @@ class InMemoryRepository:
 
 
 class FirestoreRepository:
-    """Cloud Firestore async repository for production Cloud Run deployment."""
+    """Cloud Firestore async repository for Cloud Run and Vercel serverless deployment."""
 
-    def __init__(self, project_id: str | None = None) -> None:
+    def __init__(
+        self,
+        project_id: str | None = None,
+        service_account_json: str | None = None,
+    ) -> None:
+        import json
+
         from google.cloud import firestore
 
-        self._client = firestore.AsyncClient(project=project_id or None)
+        credentials = None
+        resolved_project = project_id or None
+        if service_account_json:
+            from google.oauth2 import service_account
+
+            info = json.loads(service_account_json)
+            credentials = service_account.Credentials.from_service_account_info(info)
+            if not resolved_project:
+                resolved_project = info.get("project_id") or None
+
+        self._client = firestore.AsyncClient(
+            project=resolved_project,
+            credentials=credentials,
+        )
 
     async def save_item(self, item: ItemInternalRecord) -> None:
         await self._client.collection("items").document(item.id).set(item.model_dump(mode="json"))

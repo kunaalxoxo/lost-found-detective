@@ -17,7 +17,10 @@ from backend.services.security import InMemoryRateLimiter
 def build_repository(settings: Settings) -> RepositoryProtocol:
     """Create FirestoreRepository in production or InMemoryRepository locally."""
     if settings.is_firestore:
-        return FirestoreRepository(project_id=settings.google_cloud_project)
+        return FirestoreRepository(
+            project_id=settings.google_cloud_project,
+            service_account_json=settings.firebase_service_account_json or None,
+        )
     return InMemoryRepository()
 
 

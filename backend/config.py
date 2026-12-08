@@ -55,6 +55,13 @@ class Settings(BaseSettings):
     storage_backend: Literal["memory", "firestore"] = Field(default="memory")
     use_firestore: bool = Field(default=False)
     use_secret_manager: bool = Field(default=False)
+    firebase_service_account_json: str = Field(
+        default="",
+        validation_alias=AliasChoices(
+            "FIREBASE_SERVICE_ACCOUNT_JSON",
+            "GOOGLE_APPLICATION_CREDENTIALS_JSON",
+        ),
+    )
 
     # Security & Rate Limiting
     hmac_secret: str = Field(
@@ -80,6 +87,7 @@ class Settings(BaseSettings):
         self.google_cloud_project = self.google_cloud_project.strip()
         self.gemini_api_key = self.gemini_api_key.strip()
         self.hmac_secret = self.hmac_secret.strip()
+        self.firebase_service_account_json = self.firebase_service_account_json.strip()
 
         if self.use_secret_manager and self.google_cloud_project:
             if not self.gemini_api_key:

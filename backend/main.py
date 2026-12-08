@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -19,12 +20,17 @@ from backend.services.security import InMemoryRateLimiter
 from backend.services.seed import seed_demo_data
 
 
-def create_app(custom_settings: Settings | None = None) -> FastAPI:
-    """Create and configure the FastAPI application."""
-    settings = custom_settings or get_settings()
-
-    @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def _ensure_initialized(app: FastAPI, settings: Settings) -> None:
+    """Idempotently initialize app state for both ASGI lifespan and serverless runtimes."""
+    if getattr(app.state, "initialized", False):
+        return
+    lock: asyncio.Lock = getattr(app.state, "init_lock", None)
+    if lock is None:
+        lock = asyncio.Lock()
+        app.state.init_lock = lock
+    async with lock:
+        if getattr(app.state, "initialized", False):
+            return
         repo = build_repository(settings)
         orchestrator = DetectiveOrchestrator(settings=settings, repo=repo)
         app.state.settings = settings
@@ -35,6 +41,16 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
             window_seconds=settings.rate_limit_window_seconds,
         )
         app.state.demo_tokens = await seed_demo_data(repo, orchestrator, settings)
+        app.state.initialized = True
+
+
+def create_app(custom_settings: Settings | None = None) -> FastAPI:
+    """Create and configure the FastAPI application."""
+    settings = custom_settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        await _ensure_initialized(app, settings)
         yield
 
     app = FastAPI(
@@ -52,7 +68,9 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
     )
 
     @app.middleware("http")
-    async def add_security_headers(request: Request, call_next) -> Response:
+    async def ensure_state_and_security_headers(request: Request, call_next) -> Response:
+        if not getattr(app.state, "initialized", False):
+            await _ensure_initialized(app, settings)
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
