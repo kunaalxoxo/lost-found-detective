@@ -142,7 +142,8 @@ export default function App() {
 
   useEffect(() => {
     function onScroll() {
-      setScrolled(window.scrollY > 40);
+      const y = window.scrollY;
+      setScrolled((prev) => (prev ? y > 24 : y > 64));
     }
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
