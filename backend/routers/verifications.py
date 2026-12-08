@@ -518,17 +518,23 @@ async def confirm_handoff(
     repo: RepositoryProtocol = Depends(get_repo),
     settings: Settings = Depends(get_app_settings),
 ) -> ConfirmHandoffResponse:
-    """Finder confirms in-person handoff using the claimant's 6-digit PIN."""
+    """Confirm in-person pickup or delivery using the claimant's 6-digit PIN and close the case."""
     match = await repo.get_match(match_id)
     if not match:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Match not found.")
 
-    if not x_reporter_token or not verify_reporter_token(
-        x_reporter_token, match.found_item_id, settings.hmac_secret
-    ):
+    is_finder = bool(
+        x_reporter_token
+        and verify_reporter_token(x_reporter_token, match.found_item_id, settings.hmac_secret)
+    )
+    is_owner = bool(
+        x_reporter_token
+        and verify_reporter_token(x_reporter_token, match.lost_item_id, settings.hmac_secret)
+    )
+    if not (is_finder or is_owner):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Valid found-item X-Reporter-Token header is required.",
+            detail="Valid owner or finder X-Reporter-Token header is required.",
         )
 
     verification = await repo.get_verification_by_match(match_id)

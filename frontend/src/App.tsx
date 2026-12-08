@@ -38,6 +38,7 @@ interface SubmittedReport {
 type NavTab = "found" | "lost" | "matches" | "handoff" | "alerts";
 
 const STORAGE_KEY = "lfd_submitted_reports";
+const PINS_STORAGE_KEY = "lfd_match_pins";
 const CATEGORIES = ["", "electronics", "wallet", "keys", "bag", "accessory", "other"];
 const STATUS_FILTERS = [
   { value: "", label: "All" },
@@ -48,12 +49,23 @@ const STATUS_FILTERS = [
 
 function loadSubmittedReports(): SubmittedReport[] {
   try {
-    const raw = sessionStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY) ?? sessionStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
+  }
+}
+
+function loadMatchPins(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(PINS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
   }
 }
 
@@ -83,7 +95,7 @@ export default function App() {
     mode: "quiz" | "claim_pin";
   } | null>(null);
   const [finderModalMatch, setFinderModalMatch] = useState<MatchPublic | null>(null);
-  const [pinsByMatch, setPinsByMatch] = useState<Record<string, string>>({});
+  const [pinsByMatch, setPinsByMatch] = useState<Record<string, string>>(loadMatchPins);
   const [lastPin, setLastPin] = useState<string | null>(null);
 
   const [firebaseAuth, setFirebaseAuth] = useState<Auth | null>(null);
@@ -113,6 +125,7 @@ export default function App() {
   const handoffMatches = matches.filter(
     (m) => m.status === "verified" || m.status === "recovered",
   );
+  const pendingHandoffCount = handoffMatches.filter((m) => m.status === "verified").length;
   const foundCount = allItems.filter(
     (i) => i.type === "found" && i.status !== "verified" && i.status !== "recovered",
   ).length;
@@ -128,6 +141,7 @@ export default function App() {
     setSubmittedReports((prev) => {
       const next = [entry, ...prev.filter((r) => r.itemId !== entry.itemId)];
       try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
         sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       } catch {
         // ignore storage quota errors
@@ -135,6 +149,19 @@ export default function App() {
       return next;
     });
     setActivePersonaKey(`custom:${entry.itemId}`);
+  }, []);
+
+  const saveMatchPin = useCallback((matchId: string, pin: string) => {
+    setLastPin(pin);
+    setPinsByMatch((prev) => {
+      const next = { ...prev, [matchId]: pin };
+      try {
+        localStorage.setItem(PINS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
   }, []);
 
   const fetchFilteredItems = useCallback(
@@ -252,8 +279,7 @@ export default function App() {
 
   function handleVerificationPassed(res: VerificationSubmitResponse) {
     if (res.handoff_pin) {
-      setLastPin(res.handoff_pin);
-      setPinsByMatch((prev) => ({ ...prev, [res.match_id]: res.handoff_pin as string }));
+      saveMatchPin(res.match_id, res.handoff_pin);
     }
     setStatusBanner(
       "Ownership verified! Moved to Handoff where you can choose Pickup or Delivery and confirm the 6-digit PIN.",
@@ -300,8 +326,8 @@ export default function App() {
                   {
                     id: "handoff",
                     label: "Handoff",
-                    count: handoffMatches.length,
-                    isAlert: handoffMatches.some((m) => m.status === "verified"),
+                    count: pendingHandoffCount,
+                    isAlert: pendingHandoffCount > 0,
                   },
                   {
                     id: "alerts",
@@ -670,11 +696,13 @@ export default function App() {
               activeItemId={activeItemId}
               pinsByMatch={pinsByMatch}
               onPinIssued={(matchId, pin) => {
-                setLastPin(pin);
-                setPinsByMatch((prev) => ({ ...prev, [matchId]: pin }));
+                saveMatchPin(matchId, pin);
               }}
               onUpdated={(msg) => {
                 setStatusBanner(msg);
+                if (msg.toLowerCase().includes("recovered")) {
+                  setLastPin(null);
+                }
                 void refreshCoreData();
                 if (activeToken) {
                   void api.listNotifications(activeToken).then(setNotifications);

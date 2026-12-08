@@ -299,3 +299,21 @@ def test_handoff_mode_pickup_and_delivery_flow(client: TestClient) -> None:
     pickup_match = pickup_resp.json()
     assert pickup_match["handoff_mode"] == "pickup"
     assert pickup_match["handoff_details"].startswith("Pickup at")
+
+    # Owner can also confirm & close pickup directly with their 6-digit PIN
+    pin = pass_resp.json()["handoff_pin"]
+    assert pin is not None
+    bad_token_confirm = client.post(
+        f"/api/verifications/{match_id}/confirm-handoff",
+        headers={"X-Reporter-Token": "wrong-token"},
+        json={"pin": pin},
+    )
+    assert bad_token_confirm.status_code == 401
+
+    owner_confirm = client.post(
+        f"/api/verifications/{match_id}/confirm-handoff",
+        headers={"X-Reporter-Token": owner_token},
+        json={"pin": pin},
+    )
+    assert owner_confirm.status_code == 200
+    assert owner_confirm.json()["status"] == "recovered"

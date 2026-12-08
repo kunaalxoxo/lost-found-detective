@@ -78,14 +78,22 @@ export const HandoffSection: React.FC<HandoffSectionProps> = ({
     }
   }
 
-  async function handleConfirmPin(e: React.FormEvent, matchId: string) {
+  async function handleConfirmPin(e: React.FormEvent, matchId: string, defaultPin = "") {
     e.preventDefault();
     if (!activeToken) return;
-    const pin = (pinInputs[matchId] ?? "").trim();
+    const pin = (pinInputs[matchId] ?? defaultPin).trim();
+    if (!/^\d{6}$/.test(pin)) {
+      setErrorByMatch((prev) => ({
+        ...prev,
+        [matchId]: "Please enter a valid 6-digit PIN (or click Reveal / Issue PIN above first).",
+      }));
+      return;
+    }
     setBusyId(matchId);
     setErrorByMatch((prev) => ({ ...prev, [matchId]: "" }));
     try {
       const res = await api.confirmHandoff(matchId, activeToken, pin);
+      setPinInputs((prev) => ({ ...prev, [matchId]: "" }));
       onUpdated(res.message);
     } catch (err) {
       setErrorByMatch((prev) => ({
@@ -277,11 +285,11 @@ export const HandoffSection: React.FC<HandoffSectionProps> = ({
                   </div>
                 )}
 
-                {isFinder && (
+                {isParticipant && (
                   <form
                     className="row-wrap"
                     style={{ flexWrap: "nowrap" }}
-                    onSubmit={(e) => void handleConfirmPin(e, match.id)}
+                    onSubmit={(e) => void handleConfirmPin(e, match.id, isOwner ? (issuedPin ?? "") : "")}
                   >
                     <input
                       type="text"
@@ -290,9 +298,17 @@ export const HandoffSection: React.FC<HandoffSectionProps> = ({
                       maxLength={6}
                       required
                       className="mono"
-                      aria-label="Enter claimant 6-digit PIN"
-                      placeholder="Finder: Enter claimant 6-digit PIN..."
-                      value={pinInputs[match.id] ?? ""}
+                      aria-label={
+                        isOwner
+                          ? "Confirm 6-digit pickup or delivery PIN"
+                          : "Enter claimant 6-digit PIN"
+                      }
+                      placeholder={
+                        isOwner
+                          ? "Enter 6-digit PIN to confirm & close..."
+                          : "Finder: Enter claimant 6-digit PIN..."
+                      }
+                      value={pinInputs[match.id] ?? (isOwner ? (issuedPin ?? "") : "")}
                       onChange={(e) =>
                         setPinInputs((prev) => ({ ...prev, [match.id]: e.target.value }))
                       }
@@ -303,7 +319,7 @@ export const HandoffSection: React.FC<HandoffSectionProps> = ({
                       disabled={busyId === match.id}
                     >
                       <CheckCircle2 size={14} strokeWidth={1.5} aria-hidden="true" />
-                      Confirm Handoff
+                      {currentMode === "delivery" ? "Confirm Delivery & Close" : "Confirm Pickup & Close"}
                     </button>
                   </form>
                 )}
@@ -314,6 +330,24 @@ export const HandoffSection: React.FC<HandoffSectionProps> = ({
                     confirm the 6-digit PIN.
                   </p>
                 )}
+              </div>
+            )}
+
+            {match.status === "recovered" && (
+              <div
+                className="alert alert-success row-between"
+                role="status"
+                style={{ marginTop: "4px" }}
+              >
+                <span>
+                  <CheckCircle2
+                    size={14}
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                    style={{ verticalAlign: "text-bottom", marginRight: "6px" }}
+                  />
+                  Handoff confirmed and case closed as recovered.
+                </span>
               </div>
             )}
           </SpotlightCard>

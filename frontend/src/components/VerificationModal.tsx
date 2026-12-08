@@ -30,6 +30,13 @@ export const VerificationModal: React.FC<VerificationModalProps> = ({
   const [result, setResult] = useState<VerificationSubmitResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+  const onPassedRef = useRef(onPassed);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+    onPassedRef.current = onPassed;
+  });
 
   useEffect(() => {
     closeBtnRef.current?.focus();
@@ -39,7 +46,7 @@ export const VerificationModal: React.FC<VerificationModalProps> = ({
         ? api.claimPin(matchId, token).then((res) => {
             if (active) {
               setResult(res);
-              if (res.passed) onPassed(res);
+              if (res.passed) onPassedRef.current(res);
             }
           })
         : api.startVerification(matchId, token).then((data) => {
@@ -55,14 +62,14 @@ export const VerificationModal: React.FC<VerificationModalProps> = ({
       });
 
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onCloseRef.current();
     }
     window.addEventListener("keydown", onKeyDown);
     return () => {
       active = false;
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [matchId, token, mode, onClose, onPassed]);
+  }, [matchId, token, mode]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
