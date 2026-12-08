@@ -24,6 +24,7 @@ interface DetectiveFeedProps {
   onStartVerification: (match: MatchPublic, mode?: "quiz" | "claim_pin") => void;
   onOpenFinderModal: (match: MatchPublic) => void;
   onGoToHandoff: () => void;
+  isLoading?: boolean;
 }
 
 function formatRelativeTime(iso: string): string {
@@ -46,6 +47,7 @@ export const DetectiveFeed: React.FC<DetectiveFeedProps> = ({
   onStartVerification,
   onOpenFinderModal,
   onGoToHandoff,
+  isLoading = false,
 }) => {
   const [openCommentsFor, setOpenCommentsFor] = useState<string | null>(null);
   const [commentsByItem, setCommentsByItem] = useState<Record<string, SightingComment[]>>({});
@@ -245,7 +247,7 @@ export const DetectiveFeed: React.FC<DetectiveFeedProps> = ({
                       !isOwner &&
                       !isFinder && (
                         <span style={{ fontSize: "12.5px", color: "var(--text-secondary)" }}>
-                          Switch to Owner or Finder in the sidebar to act on this match.
+                          Switch to the Owner or Finder Session pill above to act on this match.
                         </span>
                       )}
                   </div>
@@ -266,7 +268,9 @@ export const DetectiveFeed: React.FC<DetectiveFeedProps> = ({
       {items.length === 0 ? (
             <div className="match-card" style={{ textAlign: "center", padding: "36px 16px" }}>
               <p style={{ margin: 0, color: "var(--text-secondary)" }}>
-                No {activeTab} reports match the active search or filters.
+                {isLoading
+                  ? `Loading live ${activeTab} reports...`
+                  : `No ${activeTab} reports match the active search or filters.`}
               </p>
             </div>
       ) : (

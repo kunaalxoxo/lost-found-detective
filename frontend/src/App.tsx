@@ -82,6 +82,7 @@ export default function App() {
   const [statusFilter, setStatusFilter] = useState("");
 
   const [feedItems, setFeedItems] = useState<ItemPublic[]>([]);
+  const [isFeedLoading, setIsFeedLoading] = useState(true);
   const [allItems, setAllItems] = useState<ItemPublic[]>([]);
   const [matches, setMatches] = useState<MatchPublic[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -167,15 +168,20 @@ export default function App() {
   const fetchFilteredItems = useCallback(
     async (tab: NavTab, q: string, zone: string, cat: string, status: string) => {
       if (tab === "matches" || tab === "handoff" || tab === "alerts") return;
-      const list = await api.listItems({
-        type: tab,
-        q: q.trim() || undefined,
-        zone: zone || undefined,
-        category: cat || undefined,
-        status: status || undefined,
-        active_only: status === "",
-      });
-      setFeedItems(list);
+      setIsFeedLoading(true);
+      try {
+        const list = await api.listItems({
+          type: tab,
+          q: q.trim() || undefined,
+          zone: zone || undefined,
+          category: cat || undefined,
+          status: status || undefined,
+          active_only: status === "",
+        });
+        setFeedItems(list);
+      } finally {
+        setIsFeedLoading(false);
+      }
     },
     [],
   );
@@ -262,6 +268,21 @@ export default function App() {
   }
 
   async function handleClaimFoundItem(item: ItemPublic) {
+    // Reuse an existing active claim from this browser instead of creating duplicate Direct Claims
+    for (const report of submittedReports) {
+      if (report.type !== "lost") continue;
+      const existing = matches.find(
+        (m) =>
+          m.lost_item_id === report.itemId &&
+          m.found_item_id === item.id &&
+          (m.status === "candidate" || m.status === "verifying"),
+      );
+      if (existing) {
+        setActivePersonaKey(`custom:${report.itemId}`);
+        setVerifyState({ matchId: existing.id, token: report.token, mode: "quiz" });
+        return;
+      }
+    }
     try {
       const res = await api.claimFoundItem(item.id);
       saveSessionReport({
@@ -773,6 +794,7 @@ export default function App() {
               }}
               onOpenFinderModal={(match) => setFinderModalMatch(match)}
               onGoToHandoff={() => setActiveTab("handoff")}
+              isLoading={isFeedLoading}
             />
           </>
         )}

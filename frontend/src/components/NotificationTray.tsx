@@ -33,7 +33,7 @@ export const NotificationTray: React.FC<NotificationTrayProps> = ({
               <Bell size={22} strokeWidth={1.5} aria-hidden="true" />
             </div>
             <p style={{ margin: 0, color: "var(--text-secondary)" }}>
-              No alerts yet for this session. Switch personas in the sidebar or submit a report.
+              No alerts yet for this session. Switch Session pills above or submit a report.
             </p>
           </div>
         ) : (
