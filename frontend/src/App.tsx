@@ -386,64 +386,66 @@ export default function App() {
           <TextLoop
             text="SCOUT ✦ AI LOST & FOUND ✦ VERIFIED RECOVERY"
             shape="wave"
-            speed={55}
+            speed={65}
             direction="forward"
             separator="✦"
-            curviness={95}
-            tilt={-4}
-            fontSize={44}
-            fontWeight={700}
+            curviness={115}
+            tilt={-3}
+            fontSize={72}
+            fontWeight={800}
             letterSpacing={3}
             uppercase
             ribbon={false}
-            outline
-            outlineWidth={1.2}
-            color="rgba(17, 17, 17, 0.14)"
-            edgeFade={0.75}
+            outline={false}
+            color="rgba(17, 17, 17, 0.16)"
+            edgeFade={0}
             pauseOnHover={false}
+            preserveAspectRatio="xMidYMid slice"
           />
         </div>
 
-        <div className="hero-top-meta">
-          <span className="bracket">Autonomous Recovery</span>
-          <span>Google GenAI / ADK / Firestore</span>
-        </div>
+        <div className="hero-inner">
+          <div className="hero-top-meta">
+            <span className="bracket">Autonomous Recovery</span>
+            <span>Google GenAI / ADK / Firestore</span>
+          </div>
 
-        <div className="hero-headline-wrap">
-          <h1 className="hero-headline">
-            Not Here
-            <br />
-            <span className="hero-inline-pill">
-              <ShieldCheck size={13} strokeWidth={1.75} aria-hidden="true" />
-              Scout
-            </span>
-            To Lose
-            <br />
-            What&apos;s <span className="hero-bracket">Yours</span>
-          </h1>
-        </div>
+          <div className="hero-headline-wrap">
+            <h1 className="hero-headline">
+              Not Here
+              <br />
+              <span className="hero-inline-pill">
+                <ShieldCheck size={13} strokeWidth={1.75} aria-hidden="true" />
+                Scout
+              </span>
+              To Lose
+              <br />
+              What&apos;s <span className="hero-bracket">Yours</span>
+            </h1>
+          </div>
 
-        <div className="hero-sub-row">
-          <p className="hero-caption">
-            Multimodal vision intake, spatial-time detective matching, private 3-question ownership
-            proof, and verified 6-digit PIN campus handoffs.
-          </p>
-          <div className="row-wrap">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => setReportModalType("found")}
-            >
-              Report Found Item
-            </button>
-            <button
-              type="button"
-              className="btn btn-outline"
-              onClick={() => workspaceRef.current?.scrollIntoView({ behavior: "smooth" })}
-            >
-              Browse Live Feed
-              <ArrowDown size={13} strokeWidth={1.75} aria-hidden="true" />
-            </button>
+          <div className="hero-sub-row">
+            <p className="hero-caption">
+              Multimodal vision intake, spatial-time detective matching, private 3-question
+              ownership proof, and verified 6-digit PIN campus handoffs.
+            </p>
+            <div className="row-wrap">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setReportModalType("found")}
+              >
+                Report Found Item
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => workspaceRef.current?.scrollIntoView({ behavior: "smooth" })}
+              >
+                Browse Live Feed
+                <ArrowDown size={13} strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            </div>
           </div>
         </div>
       </section>

@@ -46,6 +46,7 @@ export interface TextLoopProps {
   scrollBoost?: number;
   outline?: boolean;
   outlineWidth?: number;
+  preserveAspectRatio?: string;
   className?: string;
   style?: React.CSSProperties;
 }
@@ -172,6 +173,7 @@ const TextLoop: React.FC<TextLoopProps> = ({
   scrollBoost = 0,
   outline = false,
   outlineWidth = 1.5,
+  preserveAspectRatio = "xMidYMid meet",
   className = "",
   style = {},
 }) => {
@@ -519,7 +521,7 @@ const TextLoop: React.FC<TextLoopProps> = ({
         ref={svgRef}
         className="text-loop-svg"
         viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
-        preserveAspectRatio="xMidYMid meet"
+        preserveAspectRatio={preserveAspectRatio}
         role="img"
         aria-label={text}
       >
