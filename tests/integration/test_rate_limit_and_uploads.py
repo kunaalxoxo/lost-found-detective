@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 from datetime import UTC, datetime
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
@@ -22,25 +23,34 @@ def test_health_and_security_headers(client: TestClient) -> None:
     assert resp.headers["X-Frame-Options"] == "DENY"
 
 
-def test_spa_serving_and_api_404_isolation() -> None:
+def test_spa_serving_and_api_404_isolation(tmp_path: Path) -> None:
+    (tmp_path / "index.html").write_text(
+        "<!doctype html><html><body>Lost & Found SPA</body></html>",
+        encoding="utf-8",
+    )
     settings = Settings(
         app_env="test",
         gemini_api_key="",
-        static_dir="frontend/dist",
+        static_dir=str(tmp_path),
         hmac_secret="test-secret-key-at-least-32-bytes-long",
     )
     app = create_app(custom_settings=settings)
     with TestClient(app) as tc:
         root = tc.get("/")
         assert root.status_code == 200
-        assert "Lost &amp; Found Detective" in root.text
+        assert "Lost & Found SPA" in root.text
 
         spa_fallback = tc.get("/some/client/route")
         assert spa_fallback.status_code == 200
-        assert "Lost &amp; Found Detective" in spa_fallback.text
+        assert "Lost & Found SPA" in spa_fallback.text
 
         missing_api = tc.get("/api/does-not-exist")
         assert missing_api.status_code == 404
+        assert missing_api.json()["detail"]
+
+        traversal = tc.get("/../pyproject.toml")
+        assert traversal.status_code == 200
+        assert "Lost & Found SPA" in traversal.text
 
 
 def test_spoofed_magic_bytes_upload_rejected(client: TestClient) -> None:
